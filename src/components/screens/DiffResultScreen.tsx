@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../../state/store';
 import { SPECIES } from '../../core/constants/species';
+import { defaultSpriteUrl } from '../../core/constants/games';
 
 const screen = {
   padding: '16px',
@@ -120,7 +121,7 @@ export function DiffResultScreen() {
           {changes.map((change, i) => (
             <div key={i} style={pokemonRow}>
               <img
-                src={`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${change.pokemon.species}.png`}
+                src={defaultSpriteUrl(change.pokemon.species)}
                 alt=""
                 style={sprite}
                 loading="lazy"

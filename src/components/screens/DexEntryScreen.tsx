@@ -14,7 +14,8 @@ import { TypeBadge } from '../ui/TypeBadge';
 import { TcgCard } from '../ui/TcgCard';
 import { getGender } from '../../core/utils/gender';
 import { ORIGIN_GAMES } from '../../core/constants/origin-games';
-import { spriteUrl, defaultSpriteUrl, monSpriteUrl, monCardArt, gameLabel, genLabel } from '../../core/constants/games';
+import { spriteUrl, defaultSpriteUrl, monSpriteUrl, gameLabel, genLabel } from '../../core/constants/games';
+import { monCardArt } from '../../core/constants/card-art';
 import { gen4CatchView, gen4Tips, GEN4_GAME_LABEL } from '../../core/constants/gen4-dex-data';
 import {
   HGSS_KANTO_DATA,
@@ -162,8 +163,6 @@ function LearnsetBlock({ learnset }: { learnset: Gen4Learnset }) {
 }
 
 // Species-level sprite (generation-neutral) for the dex identity + evolution chain.
-const SPRITE_URL = (n: number) => defaultSpriteUrl(n);
-
 /** Fall back to the generation-neutral sprite if a versioned sprite 404s. */
 function spriteFallback(e: React.SyntheticEvent<HTMLImageElement>, dex: number) {
   const img = e.currentTarget;
@@ -492,7 +491,7 @@ export function DexEntryScreen() {
       <div ref={scrollRef} style={s.scrollArea}>
         {/* Sprite + identity */}
         <div style={s.spriteSection}>
-          <img src={SPRITE_URL(dexNum)} alt={name} style={s.sprite} />
+          <img src={defaultSpriteUrl(dexNum)} alt={name} style={s.sprite} />
           <div>
             <div style={s.dexNumber}>#{String(dexNum).padStart(3, '0')}</div>
             <div style={s.pokemonName}>{name}</div>
@@ -702,7 +701,7 @@ export function DexEntryScreen() {
                       style={{ ...s.evoNode, ...(isCur ? s.evoNodeCurrent : null) }}
                       onClick={() => { if (!isCur) { navigate(`/dex/${sp}`); scrollRef.current?.scrollTo(0, 0); } }}
                     >
-                      <img src={SPRITE_URL(sp)} alt={SPECIES[sp]} style={s.evoNodeSprite} />
+                      <img src={defaultSpriteUrl(sp)} alt={SPECIES[sp]} style={s.evoNodeSprite} />
                       <span style={{ ...s.evoNodeName, color: isCur ? '#cc0000' : '#222', fontWeight: isCur ? 'bold' as const : 'normal' as const }}>
                         {SPECIES[sp]}
                       </span>
@@ -717,7 +716,7 @@ export function DexEntryScreen() {
                 {evolvesTo.map(ev => (
                   <div key={ev.species} style={s.evoBranchNode} onClick={() => { navigate(`/dex/${ev.species}`); scrollRef.current?.scrollTo(0, 0); }}>
                     <span style={s.evoArrowGlyph}>{'\u2192'}</span>
-                    <img src={SPRITE_URL(ev.species)} alt={SPECIES[ev.species]} style={s.evoBranchSprite} />
+                    <img src={defaultSpriteUrl(ev.species)} alt={SPECIES[ev.species]} style={s.evoBranchSprite} />
                     <div style={s.evoBranchText}>
                       <span style={s.evoNodeName}>{SPECIES[ev.species]}</span>
                       <span style={s.evoArrowMethod}>{ev.method}</span>

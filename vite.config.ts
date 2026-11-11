@@ -36,17 +36,17 @@ export default defineConfig({
             type: 'image/png',
           },
           {
-            src: '/pwa-512.png',
+            src: '/pwa-maskable-512.png',
             sizes: '512x512',
             type: 'image/png',
-            purpose: 'any maskable',
+            purpose: 'maskable',
           },
         ],
       },
       workbox: {
-        // webp covers the HGSS card frames — 21 of them at ~200 KB, vs the
-        // 2.7 MB PNGs they replaced. The gen1-4 illustrations stay out of the
-        // precache (they are .jpg) and are fetched on demand.
+        // Card frames and energy icons are WebP (Gen 1 + Gen 4 frames, ~5 MB
+        // total). The gen1-4 illustrations stay out of the precache (they are
+        // .jpg) and are fetched on demand.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
         runtimeCaching: [
           {

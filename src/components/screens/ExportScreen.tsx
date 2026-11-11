@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAppStore } from '../../state/store';
-import { getSaveRawData } from '../../db/save-store';
+import { shareOrDownload } from '../../utils/share-file';
 import { gameLabel } from '../../core/constants/games';
 
 const screen = {
@@ -54,41 +54,10 @@ export function ExportScreen() {
   const [exported, setExported] = useState(false);
 
   const handleExport = async () => {
-    if (!id) return;
+    if (!save) return;
     setExporting(true);
     try {
-      const rawData = await getSaveRawData(id);
-      if (!rawData) {
-        alert('Save data not found');
-        return;
-      }
-
-      const blob = new Blob([rawData], { type: 'application/octet-stream' });
-      const filename = save?.filename || 'pokemon.sav';
-
-      // Try Web Share API first (works better on iOS)
-      if (navigator.share && navigator.canShare?.({ files: [new File([blob], filename)] })) {
-        try {
-          await navigator.share({
-            files: [new File([blob], filename)],
-            title: 'Pokemon Save File',
-          });
-          setExported(true);
-          return;
-        } catch {
-          // User cancelled or share failed, fall through to download
-        }
-      }
-
-      // Fallback: download via anchor
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      await shareOrDownload(save.rawData, save.filename || 'pokemon.sav', 'Pokemon Save File');
       setExported(true);
     } finally {
       setExporting(false);

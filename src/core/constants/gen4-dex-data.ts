@@ -20,7 +20,7 @@ import { GEN4_DEX_GENERATED } from './gen4-dex-data.generated';
 
 export type Gen4Game = 'heartgold' | 'soulsilver' | 'platinum' | 'diamond' | 'pearl';
 
-export const GEN4_GAMES: Gen4Game[] = ['heartgold', 'soulsilver', 'platinum', 'diamond', 'pearl'];
+const GEN4_GAMES: Gen4Game[] = ['heartgold', 'soulsilver', 'platinum', 'diamond', 'pearl'];
 
 export const GEN4_GAME_LABEL: Record<Gen4Game, string> = {
   heartgold: 'HeartGold',
@@ -72,7 +72,7 @@ export interface Gen4Entry {
  * Hand-verified anchors. These OVERRIDE the generated data — kept small + correct
  * as ground truth and for spot-checking regen output.
  */
-export const GEN4_DEX_SEED: Record<number, Gen4Entry> = {
+const GEN4_DEX_SEED: Record<number, Gen4Entry> = {
   // #25 Pikachu
   25: {
     tips: [
@@ -94,35 +94,11 @@ export const GEN4_DEX_SEED: Record<number, Gen4Entry> = {
  * hand-verified seed taking precedence. Species not present here fall back to the
  * coarse LOCATIONS strings inside `gen4CatchView`.
  */
-export const GEN4_DEX: Record<number, Gen4Entry> = { ...GEN4_DEX_GENERATED, ...GEN4_DEX_SEED };
-
-/** Get the structured availability for a species in a game, if present. */
-export function gen4Availability(species: number, game: Gen4Game): GameAvail | null {
-  return GEN4_DEX[species]?.games[game] ?? null;
-}
+const GEN4_DEX: Record<number, Gen4Entry> = { ...GEN4_DEX_GENERATED, ...GEN4_DEX_SEED };
 
 /** Pro-tips for acquiring a species in Gen 4, if any. */
 export function gen4Tips(species: number): string[] {
   return GEN4_DEX[species]?.tips ?? [];
-}
-
-/** Whether we have any rich Gen 4 data for this species. */
-export function hasGen4Data(species: number): boolean {
-  return species in GEN4_DEX;
-}
-
-/**
- * Games (in canonical order) where the species is obtainable by playing — wild,
- * gift, or in-game event. Evolve/breed/trade are excluded since they aren't a
- * "go here and catch it" answer.
- */
-export function gen4CatchableGames(species: number): Gen4Game[] {
-  const entry = GEN4_DEX[species];
-  if (!entry) return [];
-  return GEN4_GAMES.filter(g => {
-    const a = entry.games[g];
-    return a && (a.via === 'wild' || a.via === 'gift' || a.via === 'event');
-  });
 }
 
 const KIND_LABEL: Record<EncounterKind, string> = {

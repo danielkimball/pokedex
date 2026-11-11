@@ -26,8 +26,6 @@ import type { SaveRecord } from '../../db/schema';
 import { readGen1Badges, readGen1KeyTools } from '../../core/parser/gen1-parser';
 import { readGen4BadgesFromSave } from '../../core/parser/trainer-reader';
 
-const SPRITE_URL = (n: number) => defaultSpriteUrl(n);
-
 const METHOD_LABEL: Record<string, string> = {
   wild: 'Wild', gift: 'Gift', static: 'Static', fish: 'Fish',
   fossil: 'Fossil', prize: 'Prize', trade: 'Trade', 'trade-evo': 'Trade evo',
@@ -293,7 +291,7 @@ export function GameProgressionView({
                     >
                       <span style={s.caughtDot}>{isCaught ? '\u25CF' : '\u25CB'}</span>
                       <span style={s.dexNum}>#{String(e.species).padStart(3, '0')}</span>
-                      <img src={SPRITE_URL(e.species)} alt={name} style={s.sprite} loading="lazy" />
+                      <img src={defaultSpriteUrl(e.species)} alt={name} style={s.sprite} loading="lazy" />
                       <div style={s.nameCol}>
                         <span style={s.name}>{name}</span>
                         <span style={s.methodRow}>

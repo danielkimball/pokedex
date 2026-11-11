@@ -9,7 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import { GEN2_CARD_ART, gen2CardArt } from '../core/constants/gen2-card-art';
 import { GEN1_CARD_ART } from '../core/constants/gen1-card-art';
-import { monCardArt } from '../core/constants/games';
+import { monCardArt } from '../core/constants/card-art';
 
 describe('gen2 card art table', () => {
   it('covers every Johto species (1-251) directly or via Gen 1 fallback', () => {

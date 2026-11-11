@@ -31,7 +31,6 @@ import {
 } from './progression-heartgold';
 import {
   SINNOH_BADGES,
-  PLATINUM_PROGRESSION,
   DIAMOND_PROGRESSION,
   PEARL_PROGRESSION,
 } from './progression-sinnoh';
@@ -301,7 +300,7 @@ function sinnohGuide(
 const YELLOW_COMMON = yellowAreasToCommon(YELLOW_PROGRESSION);
 const HG_COMMON = hgAreasToCommon(HG_PROGRESSION);
 
-export const GAME_GUIDES: Record<string, GameGuide> = {
+const GAME_GUIDES: Record<string, GameGuide> = {
   Yellow: {
     id: 'Yellow',
     title: 'Yellow',
@@ -329,7 +328,6 @@ export const GAME_GUIDES: Record<string, GameGuide> = {
 
   Diamond: sinnohGuide('Diamond', 'Diamond', DIAMOND_PROGRESSION, s => s.game === 'Diamond' || /diamond/i.test(s.filename || '')),
   Pearl: sinnohGuide('Pearl', 'Pearl', PEARL_PROGRESSION, s => s.game === 'Pearl' || /\bpearl\b/i.test(s.filename || '')),
-  Platinum: sinnohGuide('Platinum', 'Platinum', PLATINUM_PROGRESSION, s => s.game === 'Platinum' || /platinum/i.test(s.filename || '')),
 
   HeartGold: {
     id: 'HeartGold',
@@ -387,7 +385,7 @@ export const PROGRESSION_GAME_OPTIONS: { id: string | null; label: string; group
   { id: 'LeafGreen', label: 'LeafGreen', group: 'Gen III' },
   { id: 'Diamond', label: 'Diamond', group: 'Gen IV' },
   { id: 'Pearl', label: 'Pearl', group: 'Gen IV' },
-  { id: 'Platinum', label: 'Platinum', group: 'Gen IV' },
+  { id: 'Platinum', label: 'Platinum — full guide', group: 'Gen IV' },
   { id: 'HeartGold', label: 'HeartGold', group: 'Gen IV' },
   { id: 'SoulSilver', label: 'SoulSilver', group: 'Gen IV' },
 ];

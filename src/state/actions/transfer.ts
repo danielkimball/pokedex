@@ -7,16 +7,12 @@ import { parseSaveFile, type ParsedSave } from '../../core/parser/save-file';
 import { writeSaveFile, type SaveModification } from '../../core/writer/save-writer';
 import type { GameVersion } from '../../core/parser/save-detector';
 import { recordToPokemon } from '../../core/converter/record-to-pokemon';
-import { getSave, getSaveRawData, refreshSaveAfterModification } from '../../db/save-store';
+import { getSave } from '../../db/save-store';
 import { createBackup } from '../../db/backup-store';
-import { getPokemonById, deletePokemon } from '../../db/pokemon-store';
+import { getPokemonById } from '../../db/pokemon-store';
 import { addToHome, removeFromHome, getHomePokemon } from '../../db/home-store';
 import type { PokemonRecord, HomePokemonRecord } from '../../db/schema';
-import { useAppStore } from '../store';
-
-function generateId(): string {
-  return crypto.randomUUID();
-}
+import { applySaveEdit, assertWritable } from './persist';
 
 /** Build a HomePokemonRecord from a PokemonRecord and source info. */
 function toHomeRecord(
@@ -25,7 +21,7 @@ function toHomeRecord(
   sourceGameVersion: string,
 ): HomePokemonRecord {
   return {
-    id: generateId(),
+    id: crypto.randomUUID(),
     identityKey: record.identityKey,
     species: record.species,
     nickname: record.nickname,
@@ -73,8 +69,8 @@ function findFirstEmptySlot(parsed: ParsedSave): { location: 'party' | 'box'; co
 export async function transferToHome(saveId: string, pokemonId: string): Promise<void> {
   const save = await getSave(saveId);
   if (!save) throw new Error('Save not found');
-  const rawData = await getSaveRawData(saveId);
-  if (!rawData) throw new Error('Save data not found');
+  assertWritable(save);
+  const rawData = save.rawData;
 
   const pokemon = await getPokemonById(pokemonId);
   if (!pokemon || pokemon.saveId !== saveId) throw new Error('Pokemon not found in this save');
@@ -101,15 +97,7 @@ export async function transferToHome(saveId: string, pokemonId: string): Promise
     partyCount: mods.some(m => m.type === 'clear_party') ? newPartyCount : undefined,
   });
 
-  await refreshSaveAfterModification(saveId, newBuffer);
-  await deletePokemon(pokemonId);
-
-  const store = useAppStore.getState();
-  if (store.activeSaveId === saveId) {
-    store.setActiveSave(saveId, parseSaveFile(newBuffer));
-  }
-  const { getAllSaves } = await import('../../db/save-store');
-  store.setSaves(await getAllSaves());
+  await applySaveEdit(save, newBuffer);
 }
 
 /**
@@ -121,8 +109,8 @@ export async function transferFromHome(homePokemonId: string, saveId: string): P
 
   const save = await getSave(saveId);
   if (!save) throw new Error('Save not found');
-  const rawData = await getSaveRawData(saveId);
-  if (!rawData) throw new Error('Save data not found');
+  assertWritable(save);
+  const rawData = save.rawData;
 
   // Auto-backup before modification
   await createBackup(saveId, rawData, 'transfer-from-home', save.trainerName, save.gameVersion);
@@ -145,13 +133,6 @@ export async function transferFromHome(homePokemonId: string, saveId: string): P
     partyCount: slot.location === 'party' ? newPartyCount : undefined,
   });
 
-  await refreshSaveAfterModification(saveId, newBuffer);
+  await applySaveEdit(save, newBuffer);
   await removeFromHome(homePokemonId);
-
-  const store = useAppStore.getState();
-  if (store.activeSaveId === saveId) {
-    store.setActiveSave(saveId, parseSaveFile(newBuffer));
-  }
-  const { getAllSaves } = await import('../../db/save-store');
-  store.setSaves(await getAllSaves());
 }

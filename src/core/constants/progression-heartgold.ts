@@ -72,7 +72,7 @@ export function countJohtoBadges(badges: number): number {
 export function countKantoBadges(badges: number): number {
   let n = 0; for (let i = 8; i < 16; i++) if (hasBadge(badges, i)) n++; return n;
 }
-export function countBadges(badges: number): number {
+function countBadges(badges: number): number {
   return countJohtoBadges(badges) + countKantoBadges(badges);
 }
 
@@ -119,7 +119,7 @@ export function areaUnlocked(area: ProgressionArea, progress: PlayerProgress): b
   return true;
 }
 
-export function encounterAvailable(
+function encounterAvailable(
   area: ProgressionArea,
   enc: ProgressionEncounter,
   progress: PlayerProgress,

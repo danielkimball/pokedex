@@ -64,34 +64,3 @@ export function readPC(storageBlock: Uint8Array, version: GameVersion): BoxData[
   return boxes;
 }
 
-/**
- * Read a single box from the storage block.
- */
-export function readBox(storageBlock: Uint8Array, version: GameVersion, boxIndex: number): BoxData {
-  if (boxIndex < 0 || boxIndex >= BOX_COUNT) {
-    throw new Error(`Invalid box index: ${boxIndex}`);
-  }
-
-  const config = PC_OFFSETS[version];
-  const boxOffset = config.startOffset + boxIndex * config.boxSize;
-  const pokemon: (Pokemon | null)[] = [];
-
-  for (let slot = 0; slot < SLOTS_PER_BOX; slot++) {
-    const slotOffset = boxOffset + slot * STORED_SIZE;
-
-    if (slotOffset + STORED_SIZE > storageBlock.length) {
-      pokemon.push(null);
-      continue;
-    }
-
-    const raw = storageBlock.slice(slotOffset, slotOffset + STORED_SIZE);
-    try {
-      const parsed = parsePokemon(raw);
-      pokemon.push(parsed);
-    } catch {
-      pokemon.push(null);
-    }
-  }
-
-  return { boxIndex, pokemon };
-}

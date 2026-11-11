@@ -54,11 +54,11 @@ export function tcgEnergyForGen(type: string, generation: number): string {
   return TYPE_TO_TCG_ENERGY[type] ?? 'colorless';
 }
 
-/** Bump when energy icon PNGs are replaced so clients fetch the new asset. */
-const ENERGY_CACHE_VER = '3';
+/** Bump when energy icons are replaced so clients fetch the new asset. */
+const ENERGY_CACHE_VER = '4';
 
 function energyAsset(file: string): string {
-  return `/cards/gen1/energies/${file}.png?v=${ENERGY_CACHE_VER}`;
+  return `/cards/gen1/energies/${file}.webp?v=${ENERGY_CACHE_VER}`;
 }
 
 export function tcgEnergyUrl(type: string): string {

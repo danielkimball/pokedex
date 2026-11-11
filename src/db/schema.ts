@@ -69,21 +69,27 @@ export interface RegistryEntry {
   species: number; // primary key
   caught: boolean;
   firstCaughtDate: number | null;
-  lastSeenSaveId: string | null;
-  locations: { saveId: string; location: string }[];
 }
 
+/** Last imported state of a save, used to diff the next import. One per save. */
 export interface SnapshotRecord {
-  id: string; // UUID
+  id: string; // saveId (older records used a random UUID)
   saveId: string;
   timestamp: number;
-  pokemonKeys: string[]; // identity keys present in this snapshot
-  pokemonData: PokemonRecord[]; // full pokemon data for diffing
+  pokemonData: PokemonRecord[];
 }
 
 export interface DirectoryRecord {
   id: 'watched-dir';
   handle: FileSystemDirectoryHandle;
+  lastScanTime: number;
+}
+
+/** A single linked emulator save (e.g. Delta .dsv) re-read on focus. */
+export interface FileRecord {
+  id: 'watched-file';
+  handle: FileSystemFileHandle;
+  /** When the file was last imported; newer `lastModified` means re-import. */
   lastScanTime: number;
 }
 
@@ -163,7 +169,7 @@ export interface PokedexDB extends DBSchema {
   };
   directories: {
     key: string;
-    value: DirectoryRecord;
+    value: DirectoryRecord | FileRecord;
   };
   home: {
     key: string;

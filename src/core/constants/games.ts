@@ -4,14 +4,10 @@
  * A "game" is the specific cartridge (e.g. SoulSilver), as opposed to the
  * older `GameVersion` family code ('HGSS') that the save parser detects.
  * This is the single source of truth for:
- *   - which generation a game belongs to
  *   - the human-readable display name (what the card shows instead of "hg/ss")
  *   - which PokeAPI sprite set to render so each gen's Pokemon looks era-correct
  */
 
-import { GEN1_CARD_ART } from './gen1-card-art';
-import { gen2CardArt } from './gen2-card-art';
-import { gen4CardArt } from './gen4-card-art';
 import { gen4FormSpriteId, gen4FormSpriteSuffix } from './forms-gen4';
 
 export type Game =
@@ -20,7 +16,7 @@ export type Game =
   | 'Ruby' | 'Sapphire' | 'Emerald' | 'FireRed' | 'LeafGreen'
   | 'Diamond' | 'Pearl' | 'Platinum' | 'HeartGold' | 'SoulSilver';
 
-export interface GameInfo {
+interface GameInfo {
   /** Human-readable name shown in the UI. */
   display: string;
   /** Generation number 1-4. */
@@ -33,7 +29,7 @@ export interface GameInfo {
   hasShiny: boolean;
 }
 
-export const GAME_INFO: Record<Game, GameInfo> = {
+const GAME_INFO: Record<Game, GameInfo> = {
   Red:        { display: 'Red',        generation: 1, family: 'RB',   spritePath: 'generation-i/red-blue',            hasShiny: false },
   Blue:       { display: 'Blue',       generation: 1, family: 'RB',   spritePath: 'generation-i/red-blue',            hasShiny: false },
   Yellow:     { display: 'Yellow',     generation: 1, family: 'Y',    spritePath: 'generation-i/yellow',              hasShiny: false },
@@ -69,29 +65,6 @@ export function spriteUrl(dex: number, game?: Game | string | null, shiny = fals
 /** Generation-neutral fallback sprite, used for onError when a versioned sprite 404s. */
 export function defaultSpriteUrl(dex: number): string {
   return `${SPRITE_BASE}/${dex}.png`;
-}
-
-/**
- * Original WotC TCG illustration (Base/Jungle/Fossil) for a Gen 1 species, if one
- * exists — the painted card art with its scene, dropped into the card's art window.
- * Returns null for species with no early-set card (falls back to the sprite).
- */
-export function gen1CardArt(species: number, generation?: number | null): string | null {
-  if (generation !== 1) return null;
-  return GEN1_CARD_ART[species] ?? null;
-}
-
-/**
- * Era-correct TCG illustration for any supported generation. Branches on the
- * record's generation; per-game art selection inside Gen 4 lives in gen4-card-art.
- * Returns null when no era illustration is on hand (caller falls back to sprite).
- */
-export function monCardArt(rec: { species: number; game?: string | null; generation?: number | null }): string | null {
-  const gen = rec.generation ?? 0;
-  if (gen === 1) return GEN1_CARD_ART[rec.species] ?? null;
-  if (gen === 2) return gen2CardArt(rec.species);
-  if (gen === 4) return gen4CardArt(rec.species, rec.game ?? null);
-  return null; // Gen 3 art not yet on disk
 }
 
 const SURF_MOVE_ID = 57;
@@ -134,10 +107,6 @@ export function monSpriteUrl(rec: SpriteSource): string {
     if (formId) return `${SPRITE_BASE}${rec.isShiny ? '/shiny' : ''}/${formId}.png`;
   }
   return spriteUrl(rec.species, rec.game, rec.isShiny);
-}
-
-export function generationOf(game: Game): number {
-  return GAME_INFO[game].generation;
 }
 
 /** Roman-numeral generation label, e.g. "Gen I". */

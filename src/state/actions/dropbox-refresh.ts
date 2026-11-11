@@ -1,68 +1,69 @@
 /**
- * Background auto-refresh of the active Dropbox-linked Delta save.
+ * The "active" Dropbox-linked Delta save and pulling it into the app.
  *
  * Goal: the user saves in Delta on their phone (Delta syncs to Dropbox), then
- * opens/returns to the Pokedex PWA and it silently pulls the latest save — no
- * manual scan, re-upload, or app restart. Wired into the app's visibility
- * handler so it fires whenever the app regains focus.
- *
- * It is intentionally conservative: only runs when Dropbox is connected AND a
- * game has been marked active, debounces rapid focus events, and skips the
- * download entirely when Dropbox reports no newer file than what we last pulled.
+ * opens/returns to the Pokédex PWA and it silently pulls the latest save — no
+ * manual scan, re-upload, or app restart. `refreshActiveDropboxGame` is wired
+ * into the app's focus handler; the Home screen's buttons use the same code.
  */
 
-import { isDropboxConnected, findDeltaSaves, downloadFile } from '../../services/dropbox';
+import { isDropboxConnected, findDeltaSaves, downloadFile, type DeltaGameSave } from '../../services/dropbox';
 import { importSaveBuffer } from './import-save';
 
 const HASH_KEY = 'pokedex-active-dropbox-game-hash';
 const NAME_KEY = 'pokedex-active-dropbox-game-name';
 const LAST_MODIFIED_KEY = 'pokedex-active-dropbox-last-modified';
 
-let inFlight = false;
-let lastAttempt = 0;
+export function getActiveDropboxGame(): { hash: string | null; name: string } {
+  return { hash: localStorage.getItem(HASH_KEY), name: localStorage.getItem(NAME_KEY) ?? '' };
+}
 
-export interface AutoRefreshResult {
-  status: 'skipped' | 'unchanged' | 'updated' | 'error';
-  reason?: string;
+export function clearActiveDropboxGame(): void {
+  for (const key of [HASH_KEY, NAME_KEY, LAST_MODIFIED_KEY]) localStorage.removeItem(key);
 }
 
 /**
- * Pull the latest version of the active Dropbox save if it changed.
- * @param minIntervalMs debounce window — refuses to re-run within this period.
+ * Download + import one Delta save and make it the active game. Records the
+ * Dropbox modified time so the next focus refresh can skip an unchanged file.
  */
-export async function refreshActiveDropboxGame(minIntervalMs = 15000): Promise<AutoRefreshResult> {
-  if (typeof window === 'undefined') return { status: 'skipped' };
-  if (!isDropboxConnected()) return { status: 'skipped', reason: 'not connected' };
+export async function importDropboxGame(game: DeltaGameSave): Promise<void> {
+  const active = getActiveDropboxGame();
+  const name = game.gameName ?? (active.hash === game.gameHash && active.name ? active.name : game.file.name);
+  await importSaveBuffer(await downloadFile(game.file), name);
+  localStorage.setItem(HASH_KEY, game.gameHash);
+  localStorage.setItem(NAME_KEY, name);
+  if (game.file.modified) localStorage.setItem(LAST_MODIFIED_KEY, game.file.modified);
+}
 
-  const hash = localStorage.getItem(HASH_KEY);
-  if (!hash) return { status: 'skipped', reason: 'no active game' };
+let inFlight = false;
+let lastAttempt = 0;
+
+/**
+ * Pull the latest version of the active Dropbox save.
+ * Automatic (focus) calls are debounced and skip the download when Dropbox
+ * reports the same modified time as the last import; `force` does neither.
+ */
+export async function refreshActiveDropboxGame(opts: { force?: boolean } = {}): Promise<'skipped' | 'unchanged' | 'updated'> {
+  if (!isDropboxConnected()) return 'skipped';
+  const { hash } = getActiveDropboxGame();
+  if (!hash) return 'skipped';
 
   const now = Date.now();
-  if (inFlight || now - lastAttempt < minIntervalMs) {
-    return { status: 'skipped', reason: 'debounced' };
-  }
+  if (inFlight || (!opts.force && now - lastAttempt < 15000)) return 'skipped';
   inFlight = true;
   lastAttempt = now;
 
   try {
-    const games = await findDeltaSaves();
-    const game = games.find(g => g.gameHash === hash);
-    if (!game) return { status: 'skipped', reason: 'active game not found in Dropbox' };
-
-    // Skip the (potentially slow) download when Dropbox's modified timestamp
-    // matches what we last imported.
-    const prevModified = localStorage.getItem(LAST_MODIFIED_KEY);
-    if (prevModified && game.file.modified && game.file.modified === prevModified) {
-      return { status: 'unchanged' };
+    const game = (await findDeltaSaves()).find(g => g.gameHash === hash);
+    if (!game) throw new Error('The active game is no longer in Dropbox. Try re-scanning.');
+    if (!opts.force && game.file.modified && game.file.modified === localStorage.getItem(LAST_MODIFIED_KEY)) {
+      return 'unchanged';
     }
-
-    const buffer = await downloadFile(game.file.path);
-    await importSaveBuffer(buffer, game.gameName ?? game.file.name);
-    if (game.file.modified) localStorage.setItem(LAST_MODIFIED_KEY, game.file.modified);
-    if (game.gameName) localStorage.setItem(NAME_KEY, game.gameName);
-    return { status: 'updated' };
+    await importDropboxGame(game);
+    return 'updated';
   } catch (err) {
-    return { status: 'error', reason: err instanceof Error ? err.message : 'refresh failed' };
+    if (opts.force) throw err;
+    return 'skipped';
   } finally {
     inFlight = false;
   }

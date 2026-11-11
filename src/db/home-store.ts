@@ -36,16 +36,6 @@ export async function getAllHomePokemon(): Promise<HomePokemonRecord[]> {
   return db.getAllFromIndex('home', 'by-deposited');
 }
 
-export async function getHomePokemonBySpecies(species: number): Promise<HomePokemonRecord[]> {
-  const db = await getDB();
-  return db.getAllFromIndex('home', 'by-species', species);
-}
-
-export async function getHomeCount(): Promise<number> {
-  const db = await getDB();
-  return db.count('home');
-}
-
 /**
  * Export the entire Home storage to a single file (Blob).
  * Save to Google Drive, USB, etc. — then use Import to restore.
@@ -94,10 +84,14 @@ function normalizeHomeRecord(r: unknown): HomePokemonRecord | null {
     nature: typeof o.nature === 'number' ? o.nature : 0,
     ability: typeof o.ability === 'number' ? o.ability : 0,
     heldItem: typeof o.heldItem === 'number' ? o.heldItem : 0,
+    form: typeof o.form === 'number' ? o.form : undefined,
+    gender: typeof o.gender === 'number' ? o.gender : undefined,
     moves: [moves[0] ?? 0, moves[1] ?? 0, moves[2] ?? 0, moves[3] ?? 0],
     ivs,
     evs,
     originGame: typeof o.originGame === 'number' ? o.originGame : undefined,
+    game: typeof o.game === 'string' ? o.game : undefined,
+    generation: typeof o.generation === 'number' ? o.generation : undefined,
     sourceSaveId: typeof o.sourceSaveId === 'string' ? o.sourceSaveId : '',
     sourceGameVersion: typeof o.sourceGameVersion === 'string' ? o.sourceGameVersion : 'Unknown',
     depositedAt: typeof o.depositedAt === 'number' ? o.depositedAt : Date.now(),
@@ -113,14 +107,7 @@ export async function importHomeFromFile(buffer: ArrayBuffer): Promise<number> {
   const { pokemon: raw } = parseHomeFile(buffer);
   const db = await getDB();
   const tx = db.transaction('home', 'readwrite');
-  await tx.store.clear();
-  let count = 0;
-  for (const r of raw) {
-    const record = normalizeHomeRecord(r);
-    if (!record) continue;
-    await tx.store.put(record);
-    count++;
-  }
-  await tx.done;
-  return count;
+  const records = raw.map(normalizeHomeRecord).filter((r): r is HomePokemonRecord => r !== null);
+  await Promise.all([tx.store.clear(), ...records.map(r => tx.store.put(r)), tx.done]);
+  return records.length;
 }

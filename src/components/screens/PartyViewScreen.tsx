@@ -234,7 +234,7 @@ function PartyCard({
 export function PartyViewScreen() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { pokemon, loading, refresh } = useSavePokemon(id ?? null);
+  const { pokemon, loading } = useSavePokemon(id ?? null);
   const [sendingId, setSendingId] = useState<string | null>(null);
 
   const handleSendToHome = async (pokemonId: string) => {
@@ -242,7 +242,6 @@ export function PartyViewScreen() {
     setSendingId(pokemonId);
     try {
       await transferToHome(id, pokemonId);
-      await refresh();
     } catch (e) {
       alert(e instanceof Error ? e.message : 'Transfer failed');
     } finally {

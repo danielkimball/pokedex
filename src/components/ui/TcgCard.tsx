@@ -19,7 +19,8 @@ import { NATURES } from '../../core/constants/natures';
 import { ABILITIES } from '../../core/constants/abilities';
 import { getItemName } from '../../core/constants/items';
 import { gen4FormName } from '../../core/constants/forms-gen4';
-import { defaultSpriteUrl, monSpriteUrl, monCardArt, spriteUrl } from '../../core/constants/games';
+import { defaultSpriteUrl, monSpriteUrl, spriteUrl } from '../../core/constants/games';
+import { monCardArt } from '../../core/constants/card-art';
 import { tcgEnergyUrlForGen } from '../../core/constants/energies';
 import {
   gen4TcgProfile, tcgTypeKey, type Gen4TcgProfile,
@@ -499,7 +500,7 @@ export function TcgCard({ record }: { record: PokemonRecord }) {
   const showNature = gen >= 3;
 
   const dir = TEMPLATE_DIR[record.game ?? ''] ?? null;
-  const usePng = dir !== null;
+  const hasFrame = dir !== null;
 
   const speciesName = SPECIES[record.species] ?? `#${record.species}`;
   const title = record.nickname && record.nickname.toLowerCase() !== speciesName.toLowerCase()
@@ -544,7 +545,7 @@ export function TcgCard({ record }: { record: PokemonRecord }) {
   // always start at the same height regardless of generation.
   const attacksTop = '60.5%';
 
-  const win = usePng
+  const win = hasFrame
     ? (ART_WINDOW[energyKey] ?? DEFAULT_WINDOW)
     : gen >= 4 ? GEN4_ART_WINDOW
     : gen === 2 ? GEN2_ART_WINDOW
@@ -552,8 +553,8 @@ export function TcgCard({ record }: { record: PokemonRecord }) {
 
   return (
     <div style={S.card}>
-      {usePng ? (
-        <img src={`/cards/${dir}/templates/${energyKey}.png`} alt="" style={S.template} aria-hidden />
+      {hasFrame ? (
+        <img src={`/cards/${dir}/templates/${energyKey}.webp`} alt="" style={S.template} aria-hidden />
       ) : (
         <CssTemplate energyKey={energyKey} gen={gen} />
       )}

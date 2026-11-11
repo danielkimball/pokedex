@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   YELLOW_PROGRESSION,
@@ -127,7 +127,7 @@ describe('Yellow progression data', () => {
   });
 });
 
-describe('Gen 1 badge + bag parsing', () => {
+describe.skipIf(!existsSync(yellowPath))('Gen 1 badge + bag parsing', () => {
   it('reads badges from yellow.sav fixture', () => {
     const buf = readFileSync(yellowPath);
     const data = new Uint8Array(buf);

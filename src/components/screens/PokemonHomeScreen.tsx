@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect, useCallback, useMemo } from 'react';
+import { useAppStore } from '../../state/store';
 import { useNavigate } from 'react-router-dom';
 import { getAllHomePokemon, exportHomeToFile, importHomeFromFile } from '../../db/home-store';
-import { useSaves } from '../../db/hooks';
 import { transferFromHome } from '../../state/actions/transfer';
 import { SPECIES } from '../../core/constants/species';
 import { TYPES, SPECIES_TYPES } from '../../core/constants/types';
@@ -290,7 +290,7 @@ export function PokemonHomeScreen() {
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [sortBy, setSortBy] = useState<HomeSortOption>('pokedex');
-  const { saves } = useSaves();
+  const saves = useAppStore(s => s.saves);
   const drive = useGoogleDrive();
   const [showDriveSetup, setShowDriveSetup] = useState(false);
   const [clientIdInput, setClientIdInput] = useState('');

@@ -1,71 +1,43 @@
 /**
- * Write modified save data back to the linked Delta file.
- * Uses File System Access API (createWritable) on Chrome/Edge.
- * Falls back to download/share on iOS Safari.
+ * Write modified save data back to the linked emulator (Delta) file.
+ * Uses the File System Access API (createWritable) on Chrome/Edge; elsewhere, or
+ * when the linked file belongs to a different save, hands the bytes over as a
+ * share/download instead.
  */
 
-import { getSaveRawData } from '../../db/save-store';
+import { getSave } from '../../db/save-store';
 import { getFileRecord } from '../../db/directory-store';
+import { shareOrDownload } from '../../utils/share-file';
 
-/**
- * Returns true if the File System Access API writeback is supported.
- */
 export function supportsWriteback(): boolean {
   return typeof FileSystemFileHandle !== 'undefined' &&
     'createWritable' in FileSystemFileHandle.prototype;
 }
 
 /**
- * Write the current save data back to the linked Delta file.
- * @param saveId - Database ID of the save to write back
- * @returns 'written' if written to linked file, 'downloaded' if fell back to download, 'no-data' if save not found
+ * @returns 'written' if the linked file was overwritten, 'downloaded' if the bytes
+ *          were shared/downloaded instead, 'no-data' if the save no longer exists.
  */
 export async function writeBackToLinkedFile(saveId: string): Promise<'written' | 'downloaded' | 'no-data'> {
-  const rawData = await getSaveRawData(saveId);
-  if (!rawData) return 'no-data';
+  const save = await getSave(saveId);
+  if (!save) return 'no-data';
 
-  // Try to write back via File System Access API
   if (supportsWriteback()) {
-    const fileRecord = await getFileRecord();
-    if (fileRecord) {
-      // Verify we still have write permission
-      const permission = await (fileRecord.handle as any).queryPermission({ mode: 'readwrite' });
-      if (permission === 'granted') {
-        const writable = await fileRecord.handle.createWritable();
-        await writable.write(rawData);
-        await writable.close();
-        return 'written';
-      }
-
-      // Try to request permission
-      const requested = await (fileRecord.handle as any).requestPermission({ mode: 'readwrite' });
-      if (requested === 'granted') {
-        const writable = await fileRecord.handle.createWritable();
-        await writable.write(rawData);
+    const linked = await getFileRecord();
+    // Only ever overwrite the file this save was imported from — there is one
+    // linked file, and the button appears on every save card.
+    if (linked && linked.handle.name === save.filename) {
+      const permission = (await linked.handle.queryPermission({ mode: 'readwrite' })) === 'granted'
+        || (await linked.handle.requestPermission({ mode: 'readwrite' })) === 'granted';
+      if (permission) {
+        const writable = await linked.handle.createWritable();
+        await writable.write(save.rawData);
         await writable.close();
         return 'written';
       }
     }
   }
 
-  // Fallback: download/share
-  const blob = new Blob([rawData], { type: 'application/octet-stream' });
-  const filename = 'pokemon.sav';
-
-  if (navigator.share && navigator.canShare?.({ files: [new File([blob], filename)] })) {
-    try {
-      await navigator.share({ files: [new File([blob], filename)], title: 'Save File' });
-      return 'downloaded';
-    } catch { /* fall through */ }
-  }
-
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  await shareOrDownload(save.rawData, save.filename || 'pokemon.sav', 'Save File');
   return 'downloaded';
 }

@@ -77,10 +77,6 @@ export function detectGen2Family(data: Uint8Array): 'GS' | 'C' | null {
   return null;
 }
 
-/** True if either the Gold/Silver or Crystal primary checksum matches. */
-export function isGen2Save(data: Uint8Array): boolean {
-  return detectGen2Family(data) !== null;
-}
 function isGS(data: Uint8Array): boolean {
   const stored = data[GS.checksumAt] | (data[GS.checksumAt + 1] << 8);
   return sum16(data, GS.checksumStart, GS.checksumEnd) === stored;

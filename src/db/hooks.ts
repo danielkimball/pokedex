@@ -2,62 +2,28 @@
  * React hooks for IndexedDB data access.
  */
 
-import { useState, useEffect, useCallback } from 'react';
-import { getAllSaves } from './save-store';
-import { getAllRegistryEntries } from './registry-store';
+import { useEffect, useState } from 'react';
+import { useAppStore } from '../state/store';
 import { getPokemonBySave } from './pokemon-store';
-import type { SaveRecord, RegistryEntry, PokemonRecord } from './schema';
+import type { PokemonRecord, SaveRecord } from './schema';
 
-export function useSaves() {
-  const [saves, setSaves] = useState<SaveRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    const data = await getAllSaves();
-    setSaves(data);
-    setLoading(false);
-  }, []);
-
-  useEffect(() => { refresh(); }, [refresh]);
-
-  return { saves, loading, refresh };
-}
-
-export function useRegistry() {
-  const [entries, setEntries] = useState<RegistryEntry[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    const data = await getAllRegistryEntries();
-    setEntries(data);
-    setLoading(false);
-  }, []);
-
-  useEffect(() => { refresh(); }, [refresh]);
-
-  const caughtCount = entries.filter(e => e.caught).length;
-  const registryMap = new Map(entries.map(e => [e.species, e]));
-
-  return { entries, caughtCount, registryMap, loading, refresh };
-}
-
+/**
+ * Pokémon rows for one save. Keyed on the save record from the store, which is
+ * replaced after every import or in-app edit — so the rows reload on their own.
+ */
 export function useSavePokemon(saveId: string | null) {
-  const [pokemon, setPokemon] = useState<PokemonRecord[]>([]);
-  const [loading, setLoading] = useState(false);
-
-  const refresh = useCallback(async () => {
-    if (!saveId) { setPokemon([]); return; }
-    setLoading(true);
-    const data = await getPokemonBySave(saveId);
-    setPokemon(data);
-    setLoading(false);
-  }, [saveId]);
+  const save = useAppStore(s => (saveId ? s.saves.find(x => x.id === saveId) : undefined));
+  const [loaded, setLoaded] = useState<{ save: SaveRecord; pokemon: PokemonRecord[] } | null>(null);
 
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    if (!save) return;
+    let live = true;
+    getPokemonBySave(save.id).then(pokemon => {
+      if (live) setLoaded({ save, pokemon });
+    });
+    return () => { live = false; };
+  }, [save]);
 
-  return { pokemon, loading, refresh };
+  const current = loaded && save && loaded.save.id === save.id ? loaded : null;
+  return { pokemon: current?.pokemon ?? [], loading: !!save && loaded?.save !== save };
 }

@@ -9,7 +9,12 @@
 
 const KEY_APP_KEY = 'pokedex-dropbox-app-key';
 const KEY_TOKEN = 'pokedex-dropbox-token';
+const KEY_REFRESH = 'pokedex-dropbox-refresh-token';
 const KEY_VERIFIER = 'pokedex-dropbox-pkce-verifier';
+/** Folder the Delta saves were last found in, tried first on the next scan. */
+const KEY_ROOT = 'pokedex-dropbox-delta-root';
+
+const TOKEN_URL = 'https://api.dropboxapi.com/oauth2/token';
 
 // ── PKCE helpers ────────────────────────────────────────────────────────────
 
@@ -44,23 +49,45 @@ export function setDropboxAppKey(key: string): void {
 
 export function clearDropboxAppKey(): void {
   localStorage.removeItem(KEY_APP_KEY);
-  localStorage.removeItem(KEY_TOKEN);
-  localStorage.removeItem(KEY_VERIFIER);
+  disconnectDropbox();
 }
 
 // ── Token management ────────────────────────────────────────────────────────
-
-export function getDropboxToken(): string | null {
-  return localStorage.getItem(KEY_TOKEN);
-}
 
 export function isDropboxConnected(): boolean {
   return !!localStorage.getItem(KEY_TOKEN);
 }
 
 export function disconnectDropbox(): void {
-  localStorage.removeItem(KEY_TOKEN);
-  localStorage.removeItem(KEY_VERIFIER);
+  for (const key of [KEY_TOKEN, KEY_REFRESH, KEY_VERIFIER, KEY_ROOT]) localStorage.removeItem(key);
+}
+
+interface TokenResponse {
+  access_token: string;
+  refresh_token?: string;
+}
+
+function storeTokens(data: TokenResponse): void {
+  localStorage.setItem(KEY_TOKEN, data.access_token);
+  if (data.refresh_token) localStorage.setItem(KEY_REFRESH, data.refresh_token);
+}
+
+/**
+ * Access tokens last ~4 hours. The auth flow asks for offline access, so swap the
+ * refresh token for a new access token (PKCE: client_id, no secret).
+ */
+async function refreshAccessToken(): Promise<boolean> {
+  const refreshToken = localStorage.getItem(KEY_REFRESH);
+  const appKey = getDropboxAppKey();
+  if (!refreshToken || !appKey) return false;
+  const response = await fetch(TOKEN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: appKey }),
+  });
+  if (!response.ok) return false;
+  storeTokens(await response.json());
+  return true;
 }
 
 // ── OAuth2 PKCE flow (redirect-based, works on iOS Safari) ─────────────────
@@ -76,8 +103,6 @@ export async function startDropboxAuth(): Promise<void> {
 
   const verifier = generateCodeVerifier();
   localStorage.setItem(KEY_VERIFIER, verifier);
-  // Save current path so we can restore after redirect
-  localStorage.setItem('pokedex-dropbox-return-path', window.location.pathname);
   const challenge = await generateCodeChallenge(verifier);
 
   const redirectUri = window.location.origin + '/';
@@ -114,8 +139,7 @@ export async function handleDropboxRedirect(): Promise<boolean> {
   const redirectUri = window.location.origin + '/';
 
   try {
-    const token = await exchangeCode(appKey, code, verifier, redirectUri);
-    localStorage.setItem(KEY_TOKEN, token);
+    storeTokens(await exchangeCode(appKey, code, verifier, redirectUri));
   } finally {
     localStorage.removeItem(KEY_VERIFIER);
     cleanUrl();
@@ -136,7 +160,7 @@ async function exchangeCode(
   code: string,
   verifier: string,
   redirectUri: string,
-): Promise<string> {
+): Promise<TokenResponse> {
   const body = new URLSearchParams({
     code,
     grant_type: 'authorization_code',
@@ -145,7 +169,7 @@ async function exchangeCode(
     code_verifier: verifier,
   });
 
-  const response = await fetch('https://api.dropboxapi.com/oauth2/token', {
+  const response = await fetch(TOKEN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
@@ -156,8 +180,7 @@ async function exchangeCode(
     throw new Error(`Dropbox token exchange failed: ${text}`);
   }
 
-  const data = await response.json();
-  return data.access_token;
+  return response.json();
 }
 
 // ── Dropbox API v2 ──────────────────────────────────────────────────────────
@@ -171,35 +194,35 @@ export interface DropboxFile {
   isFolder: boolean;
 }
 
-async function dbxFetch(url: string, body?: object, headers?: Record<string, string>): Promise<Response> {
-  const token = getDropboxToken();
-  if (!token) throw new Error('Not connected to Dropbox');
-
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-      ...headers,
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-
-  if (response.status === 401) {
-    localStorage.removeItem(KEY_TOKEN);
-    throw new Error('Dropbox session expired. Please reconnect.');
+/** POST to the Dropbox API, refreshing the access token once on 401. */
+async function authedPost(url: string, init: { body?: string; headers?: Record<string, string> }): Promise<Response> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const token = localStorage.getItem(KEY_TOKEN);
+    if (!token) throw new Error('Not connected to Dropbox');
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, ...init.headers },
+      body: init.body,
+    });
+    if (response.status === 401) {
+      if (attempt === 0 && await refreshAccessToken()) continue;
+      localStorage.removeItem(KEY_TOKEN);
+      throw new Error('Dropbox session expired. Please reconnect.');
+    }
+    if (!response.ok) throw new Error(`Dropbox API error: ${response.status} ${await response.text()}`);
+    return response;
   }
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(`Dropbox API error: ${response.status} ${text}`);
-  }
-  return response;
+  throw new Error('Dropbox session expired. Please reconnect.');
+}
+
+function dbxFetch(url: string, body: object): Promise<Response> {
+  return authedPost(url, { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
 }
 
 /**
  * List all files in a Dropbox folder recursively.
  */
-export async function listFolderRecursive(path: string): Promise<DropboxFile[]> {
+async function listFolderRecursive(path: string): Promise<DropboxFile[]> {
   const files: DropboxFile[] = [];
 
   let response = await dbxFetch('https://api.dropboxapi.com/2/files/list_folder', {
@@ -227,10 +250,21 @@ export async function listFolderRecursive(path: string): Promise<DropboxFile[]> 
   return files;
 }
 
-function mapEntry(entry: any): DropboxFile {
+interface DropboxEntry {
+  '.tag': 'file' | 'folder' | 'deleted';
+  name: string;
+  id: string;
+  path_display?: string;
+  path_lower?: string;
+  size?: number;
+  server_modified?: string;
+  client_modified?: string;
+}
+
+function mapEntry(entry: DropboxEntry): DropboxFile {
   return {
     name: entry.name,
-    path: entry.path_display || entry.path_lower,
+    path: entry.path_display || entry.path_lower || '',
     id: entry.id,
     size: entry.size || 0,
     modified: entry.server_modified || entry.client_modified || '',
@@ -241,28 +275,21 @@ function mapEntry(entry: any): DropboxFile {
 /**
  * Download a file from Dropbox. Returns the raw bytes.
  */
-export async function downloadFile(path: string): Promise<ArrayBuffer> {
-  const token = getDropboxToken();
-  if (!token) throw new Error('Not connected to Dropbox');
+/**
+ * Download a file's bytes. Remembers the last download per path so identifying a
+ * save and then importing it doesn't fetch the same unchanged file twice.
+ */
+const downloads = new Map<string, { modified: string; data: ArrayBuffer }>();
 
-  const response = await fetch('https://content.dropboxapi.com/2/files/download', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Dropbox-API-Arg': JSON.stringify({ path }),
-    },
+export async function downloadFile(file: Pick<DropboxFile, 'path' | 'modified'>): Promise<ArrayBuffer> {
+  const cached = downloads.get(file.path);
+  if (cached && file.modified && cached.modified === file.modified) return cached.data;
+  const response = await authedPost('https://content.dropboxapi.com/2/files/download', {
+    headers: { 'Dropbox-API-Arg': JSON.stringify({ path: file.path }) },
   });
-
-  if (response.status === 401) {
-    localStorage.removeItem(KEY_TOKEN);
-    throw new Error('Dropbox session expired. Please reconnect.');
-  }
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(`Dropbox download failed: ${response.status} ${text}`);
-  }
-
-  return response.arrayBuffer();
+  const data = await response.arrayBuffer();
+  downloads.set(file.path, { modified: file.modified, data });
+  return data;
 }
 
 /** A game save identified by its game hash, with the latest file selected. */
@@ -286,14 +313,16 @@ export interface DeltaGameSave {
  * Filters to only GameSave-* files, groups by game, keeps latest per game.
  */
 export async function findDeltaSaves(): Promise<DeltaGameSave[]> {
-  const possiblePaths = [
+  // Dropbox paths are case-insensitive, so one spelling per folder is enough.
+  const known = localStorage.getItem(KEY_ROOT);
+  const possiblePaths = [...new Set([
+    ...(known ? [known] : []),
     '/Apps/Delta Emulator',
     '/Apps/Delta',
-    '/Apps/delta',
     '/Apps/Delta Emulator Sync',
     '/Delta',
     '/Delta Emulator',
-  ];
+  ])];
 
   const triedPaths: string[] = [];
 
@@ -349,6 +378,7 @@ export async function findDeltaSaves(): Promise<DeltaGameSave[]> {
 
     // Sort by most recently modified
     results.sort((a, b) => new Date(b.file.modified).getTime() - new Date(a.file.modified).getTime());
+    localStorage.setItem(KEY_ROOT, basePath);
     return results;
   }
 

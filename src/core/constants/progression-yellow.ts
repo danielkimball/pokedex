@@ -86,23 +86,6 @@ export function countBadges(badges: number): number {
   return n;
 }
 
-export function highestBadgeIndex(badges: number): number {
-  let hi = -1;
-  for (let i = 0; i < 8; i++) if (hasBadge(badges, i)) hi = i;
-  return hi;
-}
-
-/** Area id where each tool first becomes available in a normal Yellow playthrough. */
-export const TOOL_UNLOCK_AREA: Record<ProgressionReq, string> = {
-  'old-rod': 'vermilion',
-  'cut': 'vermilion',
-  'silph-scope': 'pokemon-tower',
-  'poke-flute': 'pokemon-tower',
-  'super-rod': 'route12',
-  'good-rod': 'fuchsia',
-  'surf': 'route19',
-};
-
 export const TOOL_LABEL: Record<ProgressionReq, string> = {
   'old-rod': 'Old Rod',
   'good-rod': 'Good Rod',
@@ -111,17 +94,6 @@ export const TOOL_LABEL: Record<ProgressionReq, string> = {
   'cut': 'Cut',
   'poke-flute': 'Poké Flute',
   'silph-scope': 'Silph Scope',
-};
-
-/** Gen 1 item IDs for key tools (English R/B/Y). */
-export const GEN1_TOOL_ITEM_IDS: Record<ProgressionReq, number | null> = {
-  'old-rod': 0x4c,
-  'good-rod': 0x4d,
-  'super-rod': 0x4e,
-  'poke-flute': 0x49,
-  'silph-scope': 0x48,
-  'surf': null, // HM, inferred from Soul Badge
-  'cut': null,  // HM, inferred from Cascade Badge
 };
 
 export interface PlayerProgress {
@@ -160,7 +132,7 @@ export function mergeTools(badges: number, fromBag: Iterable<ProgressionReq> = [
   return t;
 }
 
-export function encounterAvailable(
+function encounterAvailable(
   area: ProgressionArea,
   enc: ProgressionEncounter,
   progress: PlayerProgress,

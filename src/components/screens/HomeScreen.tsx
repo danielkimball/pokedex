@@ -1,7 +1,9 @@
 import { useRef, useCallback, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../../state/store';
-import { importSaveFile, importSaveBuffer } from '../../state/actions/import-save';
+import { importSaveFile } from '../../state/actions/import-save';
+import { syncLinkedFile } from '../../state/actions/sync-sources';
+import { getActiveDropboxGame, clearActiveDropboxGame } from '../../state/actions/dropbox-refresh';
 import { StatusLED } from '../ui/StatusLED';
 import { useDirectorySync, type SyncResult } from '../../hooks/useDirectorySync';
 import { useDropboxSync } from '../../hooks/useDropboxSync';
@@ -9,13 +11,10 @@ import {
   saveFileHandle,
   getFileRecord,
   clearFileHandle,
-  type FileRecord,
 } from '../../db/directory-store';
+import type { FileRecord } from '../../db/schema';
 import { SPECIES } from '../../core/constants/species';
-import { gameLabel } from '../../core/constants/games';
-
-const SPRITE_URL = (n: number) =>
-  `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${n}.png`;
+import { gameLabel, defaultSpriteUrl } from '../../core/constants/games';
 
 const styles = {
   container: {
@@ -252,12 +251,13 @@ export function HomeScreen() {
   const [showDropboxSetup, setShowDropboxSetup] = useState(false);
   const [appKeyInput, setAppKeyInput] = useState('');
   // Track which game was last imported so we can offer a targeted refresh
-  const [activeGameHash, setActiveGameHash] = useState<string | null>(
-    () => localStorage.getItem('pokedex-active-dropbox-game-hash')
-  );
-  const [activeGameName, setActiveGameName] = useState<string>(
-    () => localStorage.getItem('pokedex-active-dropbox-game-name') || ''
-  );
+  const [activeGame, setActiveGame] = useState(getActiveDropboxGame);
+  const activeGameHash = activeGame.hash;
+  const activeGameName = activeGame.name;
+  const forgetActiveGame = useCallback(() => {
+    clearActiveDropboxGame();
+    setActiveGame(getActiveDropboxGame());
+  }, []);
 
   // ── Delta save file ──────────────────────────────────────────────────────
   // Chrome/Edge: store a FileSystemFileHandle so we can re-read without picking each time.
@@ -296,23 +296,14 @@ export function HomeScreen() {
   // Chrome path: pick and store a persistent file handle
   const handleLinkDeltaFile = useCallback(async () => {
     try {
-      const pickerWindow = window as Window & {
-        showOpenFilePicker: (options: {
-          types: { description: string; accept: Record<string, string[]> }[];
-          multiple: boolean;
-        }) => Promise<FileSystemFileHandle[]>;
-      };
-      const [handle] = await pickerWindow.showOpenFilePicker({
+      const [handle] = await window.showOpenFilePicker({
         types: [{ description: 'Delta Save Files', accept: { 'application/octet-stream': ['.sav', '.dsv'] } }],
         multiple: false,
       });
       await saveFileHandle(handle);
-      const record: FileRecord = { id: 'watched-file', handle, lastScanTime: Date.now() };
-      setLinkedFileRecord(record);
-      const file = await handle.getFile();
-      const buffer = await file.arrayBuffer();
-      const diff = await importSaveBuffer(buffer, file.name);
-      if (diff) navigate('/diff');
+      setLinkedFileRecord(await getFileRecord());
+      const sync = await syncLinkedFile({ interactive: true, force: true });
+      if (sync.status === 'imported' && sync.diff) navigate('/diff');
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
     }
@@ -320,23 +311,19 @@ export function HomeScreen() {
 
   // Chrome path: re-read without picking
   const handleRefreshDeltaFile = useCallback(async () => {
-    if (!linkedFileRecord) return;
     setFileRefreshing(true);
     try {
-      const perm = await linkedFileRecord.handle.requestPermission({ mode: 'read' });
-      if (perm !== 'granted') {
+      const sync = await syncLinkedFile({ interactive: true, force: true });
+      if (sync.status === 'denied') {
         await clearFileHandle();
         setLinkedFileRecord(null);
-        return;
+      } else if (sync.status === 'imported' && sync.diff) {
+        navigate('/diff');
       }
-      const file = await linkedFileRecord.handle.getFile();
-      const buffer = await file.arrayBuffer();
-      const diff = await importSaveBuffer(buffer, file.name);
-      if (diff) navigate('/diff');
-    } finally {
+    } catch { /* error already in store */ } finally {
       setFileRefreshing(false);
     }
-  }, [linkedFileRecord, navigate]);
+  }, [navigate]);
 
   const handleUnlinkDeltaFile = useCallback(async () => {
     await clearFileHandle();
@@ -393,6 +380,13 @@ export function HomeScreen() {
         >
           <span style={styles.menuLabel}>View Pokédex</span>
           <span style={styles.menuMeta}>{caughtCount}/493 caught. Browse, filter, and open entries.</span>
+        </button>
+        <button
+          style={styles.menuButton}
+          onClick={() => navigate('/platinum')}
+        >
+          <span style={styles.menuLabel}>Platinum Guide</span>
+          <span style={styles.menuMeta}>Catch them all as you play — every Pokémon, stage by stage.</span>
         </button>
         <button
           style={activeHomePanel === 'save' ? { ...styles.menuButton, ...styles.menuButtonActive } : styles.menuButton}
@@ -654,10 +648,7 @@ export function HomeScreen() {
                 }}
                 onClick={() => {
                   dropbox.disconnect();
-                  setActiveGameHash(null);
-                  setActiveGameName('');
-                  localStorage.removeItem('pokedex-active-dropbox-game-hash');
-                  localStorage.removeItem('pokedex-active-dropbox-game-name');
+                  forgetActiveGame();
                 }}
               >
                 Disconnect
@@ -692,12 +683,7 @@ export function HomeScreen() {
                   </button>
                   <button
                     style={{ ...styles.button, flex: 0, padding: '10px 14px', fontSize: '13px', borderColor: '#884444', color: '#ff6666' }}
-                    onClick={() => {
-                      setActiveGameHash(null);
-                      setActiveGameName('');
-                      localStorage.removeItem('pokedex-active-dropbox-game-hash');
-                      localStorage.removeItem('pokedex-active-dropbox-game-name');
-                    }}
+                    onClick={forgetActiveGame}
                     onMouseEnter={(e) => { e.currentTarget.style.background = '#3a1a1a'; }}
                     onMouseLeave={(e) => { e.currentTarget.style.background = styles.button.background; }}
                   >
@@ -735,14 +721,14 @@ export function HomeScreen() {
                   </div>
                 )}
                 {(() => {
-                  const gen4Games = dropbox.games.filter(g => g.gameVersion !== 'unknown' && g.gameVersion !== 'error');
+                  const gen4Games = dropbox.games.filter(g => g.gameVersion !== null && g.gameVersion !== 'unknown' && g.gameVersion !== 'error');
                   const unknownGames = dropbox.games.filter(g => g.gameVersion === 'unknown' || g.gameVersion === 'error');
                   const pendingGames = dropbox.games.filter(g => g.gameVersion === null);
                   return (
                     <>
                       {gen4Games.length > 0 && (
                         <div style={{ fontSize: '10px', color: '#5d5142', marginBottom: '8px' }}>
-                          Found {gen4Games.length} Gen 4 game{gen4Games.length !== 1 ? 's' : ''}.
+                          Found {gen4Games.length} game{gen4Games.length !== 1 ? 's' : ''}.
                           Tap one to load your Pokedex from it.
                         </div>
                       )}
@@ -789,11 +775,7 @@ export function HomeScreen() {
                               onClick={async () => {
                                 const ok = await dropbox.importGame(game);
                                 if (ok) {
-                                  const name = game.gameName ?? game.file.name;
-                                  setActiveGameHash(game.gameHash);
-                                  setActiveGameName(name);
-                                  localStorage.setItem('pokedex-active-dropbox-game-hash', game.gameHash);
-                                  localStorage.setItem('pokedex-active-dropbox-game-name', name);
+                                  setActiveGame(getActiveDropboxGame());
                                   navigate('/diff');
                                 }
                               }}
@@ -981,7 +963,7 @@ export function HomeScreen() {
                 }}
                 onClick={() => navigate(`/dex/${dexNum}`)}
               >
-                <img src={SPRITE_URL(dexNum)} alt={SPECIES[dexNum]} style={styles.dexSprite} />
+                <img src={defaultSpriteUrl(dexNum)} alt={SPECIES[dexNum]} style={styles.dexSprite} />
                 <span style={styles.dexNum}>#{String(dexNum).padStart(3, '0')}</span>
                 <span style={styles.dexName}>{SPECIES[dexNum]}</span>
               </button>

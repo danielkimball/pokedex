@@ -49,15 +49,6 @@ button {
   margin: 0;
 }
 
-/* Utility: hide scrollbar but keep scrolling */
-.hide-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-.hide-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-
 /* Custom thin scrollbar for screen areas */
 .pokedex-screen::-webkit-scrollbar {
   width: 4px;
@@ -75,4 +66,10 @@ button {
   .pokedex-shell {
     padding-bottom: env(safe-area-inset-bottom);
   }
+}
+
+/* StatusLED glow. The LED sets its own colour via box-shadow; this only scales it. */
+@keyframes statusLedPulse {
+  0%, 100% { filter: brightness(0.85); transform: scale(1); }
+  50% { filter: brightness(1.25); transform: scale(1.15); }
 }

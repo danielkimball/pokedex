@@ -3,7 +3,47 @@
 **Purpose:** Hand-off doc for new AI/human sessions. Keep this updated when shipping work.  
 **Repo:** `danielkimball/pokedex` · **Deploy:** Vercel (pushes to `main`)  
 **Local:** `npm run dev` → `https://localhost:5173/` (HTTPS via `@vitejs/plugin-basic-ssl`)  
-**Last updated:** 2026-08-23
+**Last updated:** 2026-11-10
+
+---
+
+## Completed (2026-11-10) — cleanup pass + Platinum "catch them all as you go" guide
+
+**Platinum guide** (`/platinum`, Home → *Platinum Guide*, or Dex → Story → Platinum):
+every National Dex species placed at the earliest of 15 story stages where one
+Platinum cartridge can register it (catch / gift / in-game trade / evolve / breed),
+with every other spot listed, plus a "not possible on Platinum alone" list.
+Checks off from the save's **in-game Pokédex caught flags** (survive evolving and
+trading) and auto-detects the current stage from badges; manual check-offs and a
+stage override persist per device.
+- Data: `scripts/build-platinum-data.mjs` → `platinum-data.generated.ts` (PokeAPI CSVs).
+- Story gates (hand-checked vs Serebii + a full walkthrough): `platinum-route.ts`.
+  Fix facts there — area → stage, requirement → stage.
+- Engine: `platinum-guide.ts` (fixed-point over evolutions/breeding/trades; no
+  circular breeding; Skull/Armor by Trainer ID parity; one starter per save).
+- Save reader: `core/parser/pokedex-reader.ts` (Zukan4: magic 0xBEEFCAFE at
+  general+0x1328 Pt / 0x12DC DP / 0x12B8 HGSS).
+- Tests: `src/__tests__/platinum-guide.test.ts`. Verified in headless Chrome
+  against a synthetic Platinum save.
+- The old low-quality `PLATINUM_PROGRESSION` story data was removed; Sinnoh badge
+  labels for D/P fixed (Cobble = Maylene, Fen = Wake, Relic = Fantina).
+
+**Efficiency / dead code:**
+- Every screen but Home is lazy-loaded: startup JS 1,877 KB → 375 KB (324 → 122 KB gz).
+- Service-worker precache 21 MB → 7.9 MB: unused `public/energyImages` removed,
+  Gen 1 frames + energy icons → WebP.
+- Removed 17 unused files (old Yellow/HGSS progression views, barrels, offset
+  tables, dead hooks), ~60 unused exports, unused store fields, theme/scanlines.
+- One save write path (`persistSave`, single transaction) for imports and edits;
+  imports are serialized and skip unchanged bytes; one diff snapshot per save.
+- `tsc` now clean (was 13 errors), ESLint 0 errors (was 8). Added missing PWA icons.
+
+**Bugs fixed (from a data-layer review):** "Save to Delta" could overwrite another
+game's linked file; focus re-import of an unchanged linked file cloned Pokémon after
+transfers; edits dropped `game`/`generation`; Home import dropped form/gender/game;
+Dropbox lost the session after ~4 h (now refreshes tokens); stale diff after
+no-change imports; Dropbox refresh failed after reload; duplicate Dropbox rows;
+write actions on Gen 1–3 saves left junk backups; deleting a save orphaned backups.
 
 ---
 

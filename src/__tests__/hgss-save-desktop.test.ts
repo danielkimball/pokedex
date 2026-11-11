@@ -17,9 +17,11 @@ const DESKTOP_SAV = resolve(
 
 const hasSave = existsSync(DESKTOP_SAV);
 
+// describe.skipIf still runs the callback body, so only read the file when present.
+const buf = hasSave ? readFileSync(DESKTOP_SAV) : Buffer.alloc(0);
+const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+
 describe.skipIf(!hasSave)('HeartGold desktop save', () => {
-  const buf = readFileSync(DESKTOP_SAV);
-  const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
 
   it('reads all 16 badges (Johto + Kanto)', () => {
     const badges = readGen4BadgesFromSave(ab, 'HGSS');

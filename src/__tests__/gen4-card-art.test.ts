@@ -13,7 +13,7 @@ import {
   GEN4_CARD_ART_HGSS,
   gen4CardArt,
 } from '../core/constants/gen4-card-art';
-import { monCardArt } from '../core/constants/games';
+import { monCardArt } from '../core/constants/card-art';
 
 /** gen4CardArt appends ?v=N for cache-busting after crop regenerations. */
 const art = (path: string) => expect.stringMatching(new RegExp(`^${path.replace(/\./g, '\\.')}\\?v=\\d+$`));

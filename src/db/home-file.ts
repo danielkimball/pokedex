@@ -7,7 +7,7 @@
 import type { HomePokemonRecord } from './schema';
 
 /** Current format version for forwards compatibility. */
-export const HOME_FILE_VERSION = 1;
+const HOME_FILE_VERSION = 1;
 
 /** Suggested file extension for Home storage files. */
 export const HOME_FILE_EXT = '.phome';
@@ -35,9 +35,8 @@ export function parseHomeFile(buffer: ArrayBuffer): HomeStorageFile {
   if (version > HOME_FILE_VERSION) {
     throw new Error(`Unsupported Home file version: ${version}. This app supports up to ${HOME_FILE_VERSION}.`);
   }
-  const exportedAt = typeof (data as { exportedAt?: number }).exportedAt === 'number'
-    ? (data as { exportedAt: number }).exportedAt
-    : Date.now();
+  const rawExportedAt = (data as { exportedAt?: unknown }).exportedAt;
+  const exportedAt = typeof rawExportedAt === 'number' ? rawExportedAt : Date.now();
   const pokemon = (data as { pokemon: unknown }).pokemon;
   if (!Array.isArray(pokemon)) {
     throw new Error('Invalid Pokemon Home file: pokemon is not an array.');
@@ -59,7 +58,7 @@ export function buildHomeFile(pokemon: HomePokemonRecord[]): HomeStorageFile {
 /**
  * Serialize a Home storage file to UTF-8 bytes.
  */
-export function serializeHomeFile(file: HomeStorageFile): Uint8Array {
+export function serializeHomeFile(file: HomeStorageFile): Uint8Array<ArrayBuffer> {
   const json = JSON.stringify(file);
   return new TextEncoder().encode(json);
 }

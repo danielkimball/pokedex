@@ -5,6 +5,7 @@
 import { readU16, readU32, toDataView } from '../../utils/binary';
 import { decodeOTName } from '../text/decoder';
 import type { GameVersion } from './save-detector';
+import { readGeneralBlock } from './block-reader';
 
 export interface TrainerInfo {
   name: string;
@@ -79,20 +80,8 @@ export function parseTrainerInfo(generalBlock: Uint8Array, version: GameVersion)
   };
 }
 
-/**
- * Re-read HGSS/DP/Pt badges from a raw Gen 4 save buffer (uses active general block).
- * Safe fallback when SaveRecord.badges was never stored.
- */
+/** Badges from a raw Gen 4 save buffer, read from the newest valid general block. */
 export function readGen4BadgesFromSave(raw: ArrayBuffer | Uint8Array, version: GameVersion): number {
   const data = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
-  // Prefer primary general; if footer looks empty fall back to backup partition.
-  const gSize = version === 'HGSS' ? 0xF628 : version === 'Pt' ? 0xCF2C : 0xC100;
-  const dataSize = gSize - 0x10;
-  let general = data.slice(0, dataSize);
-  // If name/TID region is blank, try backup
-  if (general[TRAINER_OFFSETS[version].base] === 0xFF || general[TRAINER_OFFSETS[version].base] === 0) {
-    const backup = data.slice(0x40000, 0x40000 + dataSize);
-    if (backup.length >= dataSize) general = backup;
-  }
-  return parseTrainerInfo(general, version).badges;
+  return parseTrainerInfo(readGeneralBlock(data, version).data, version).badges;
 }

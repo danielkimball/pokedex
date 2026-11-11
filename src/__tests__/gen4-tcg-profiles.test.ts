@@ -75,7 +75,7 @@ describe('Gen IV printed energy assets', () => {
     expect(tcgTypeKey('Lightning')).toBe('lightning');
     expect(tcgEnergyForGen('Darkness', 4)).toBe('darkness');
     expect(tcgEnergyForGen('Metal', 4)).toBe('metal');
-    expect(existsSync(resolve(PUBLIC_DIR, 'cards/gen1/energies/darkness.png'))).toBe(true);
-    expect(existsSync(resolve(PUBLIC_DIR, 'cards/gen1/energies/metal.png'))).toBe(true);
+    expect(existsSync(resolve(PUBLIC_DIR, 'cards/gen1/energies/darkness.webp'))).toBe(true);
+    expect(existsSync(resolve(PUBLIC_DIR, 'cards/gen1/energies/metal.webp'))).toBe(true);
   });
 });

@@ -177,7 +177,7 @@ const BAG_ITEMS = 0x25ca;
 const BAG_MAX_SLOTS = 20;
 
 /** Key item IDs used by the Yellow progression guide. */
-export const GEN1_ITEM = {
+const GEN1_ITEM = {
   SILPH_SCOPE: 0x48,
   POKE_FLUTE: 0x49,
   OLD_ROD: 0x4c,
@@ -188,7 +188,7 @@ export const GEN1_ITEM = {
 /**
  * Item ids currently in the player's bag (not PC). Empty array if buffer too short.
  */
-export function readGen1BagItemIds(data: Uint8Array | ArrayBuffer): number[] {
+function readGen1BagItemIds(data: Uint8Array | ArrayBuffer): number[] {
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
   if (bytes.length < BAG_ITEMS + 2) return [];
   const count = Math.min(bytes[BAG_COUNT] ?? 0, BAG_MAX_SLOTS);

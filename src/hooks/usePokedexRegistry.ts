@@ -1,154 +1,64 @@
 /**
- * Hook for accessing and refreshing the Pokedex registry.
+ * App start-up: hydrate the store from IndexedDB, then pull from every linked
+ * sync source, and again whenever the tab regains focus.
  */
 
-import { useEffect, useCallback, useRef } from 'react';
+import { useEffect } from 'react';
 import { useAppStore } from '../state/store';
-import { getAllRegistryEntries } from '../db/registry-store';
-import { getAllSaves } from '../db/save-store';
-import { getDirectoryRecord, getFileRecord } from '../db/directory-store';
-import { scanForSaveFiles, getChangedFiles } from '../core/sync/directory-scanner';
-import { importSaveBuffer } from '../state/actions/import-save';
+import { getDirectoryRecord } from '../db/directory-store';
+import { refreshStore } from '../state/actions/persist';
+import { syncLinkedFile, syncWatchedFolder } from '../state/actions/sync-sources';
 import { refreshActiveDropboxGame } from '../state/actions/dropbox-refresh';
 
-export function usePokedexRegistry() {
-  const registryMap = useAppStore(s => s.registryMap);
-  const caughtCount = useAppStore(s => s.caughtCount);
-  const setRegistry = useAppStore(s => s.setRegistry);
-
-  const refresh = useCallback(async () => {
-    const entries = await getAllRegistryEntries();
-    setRegistry(entries);
-  }, [setRegistry]);
-
-  useEffect(() => { refresh(); }, [refresh]);
-
-  return { registryMap, caughtCount, refresh };
-}
+const FOCUS_DEBOUNCE_MS = 5000;
 
 export function useInitializeApp() {
-  const setSaves = useAppStore(s => s.setSaves);
-  const setSavesLoading = useAppStore(s => s.setSavesLoading);
-  const setRegistry = useAppStore(s => s.setRegistry);
-  const setConnectedDirectory = useAppStore(s => s.setConnectedDirectory);
-  const setLastSyncTime = useAppStore(s => s.setLastSyncTime);
-  const setSyncing = useAppStore(s => s.setSyncing);
-  const lastDeltaSyncRef = useRef<number>(0);
-
   useEffect(() => {
-    async function init() {
-      setSavesLoading(true);
-      try {
-        const [saves, entries] = await Promise.all([
-          getAllSaves(),
-          getAllRegistryEntries(),
-        ]);
-        setSaves(saves);
-        setRegistry(entries);
+    const store = useAppStore.getState;
+    let lastFocusSync = 0;
 
-        // Check for stored directory handle and attempt auto-sync
-        await tryAutoSync(saves);
-
-        // Auto-sync delta file handle if one is linked
-        await tryDeltaFileAutoSync();
-      } finally {
-        setSavesLoading(false);
-      }
-    }
-
-    async function tryAutoSync(existingSaves: Awaited<ReturnType<typeof getAllSaves>>) {
+    async function syncFolder() {
       const record = await getDirectoryRecord();
       if (!record) return;
-
-      // Load the directory name into state
-      setConnectedDirectory(record.handle.name);
-      setLastSyncTime(record.lastScanTime);
-
-      // Try to get permission without a user gesture (works if already granted)
+      store().setConnectedDirectory(record.handle.name);
+      store().setLastSyncTime(record.lastScanTime);
+      store().setSyncing(true);
       try {
-        const perm = await record.handle.queryPermission({ mode: 'read' });
-        if (perm !== 'granted') return; // Need user interaction to re-request
-
-        setSyncing(true);
-        const files = await scanForSaveFiles(record.handle);
-        const changed = getChangedFiles(files, existingSaves);
-
-        for (const fileInfo of changed) {
-          try {
-            const file = await fileInfo.handle.getFile();
-            const buffer = await file.arrayBuffer();
-            await importSaveBuffer(buffer, fileInfo.name);
-          } catch {
-            // Skip files that fail to parse
-          }
-        }
-
-        if (changed.length > 0) {
-          // Refresh state after auto-sync
-          const [updatedSaves, updatedEntries] = await Promise.all([
-            getAllSaves(),
-            getAllRegistryEntries(),
-          ]);
-          setSaves(updatedSaves);
-          setRegistry(updatedEntries);
-        }
-
-        setLastSyncTime(Date.now());
+        if (await syncWatchedFolder(false)) store().setLastSyncTime(Date.now());
       } catch {
-        // Auto-sync failed silently — user can manually sync later
+        // Silent — the user can sync manually from Home.
       } finally {
-        setSyncing(false);
+        store().setSyncing(false);
       }
     }
 
-    async function tryDeltaFileAutoSync() {
+    async function syncFile() {
       try {
-        const fileRecord = await getFileRecord();
-        if (!fileRecord) return;
-
-        const perm = await fileRecord.handle.queryPermission({ mode: 'read' });
-        if (perm !== 'granted') return;
-
-        const file = await fileRecord.handle.getFile();
-        const buffer = await file.arrayBuffer();
-        await importSaveBuffer(buffer, file.name);
-
-        lastDeltaSyncRef.current = Date.now();
-
-        // Refresh saves and registry after successful import
-        const [updatedSaves, updatedEntries] = await Promise.all([
-          getAllSaves(),
-          getAllRegistryEntries(),
-        ]);
-        setSaves(updatedSaves);
-        setRegistry(updatedEntries);
+        await syncLinkedFile({ interactive: false });
       } catch {
-        // Delta file auto-sync failed silently — user can manually refresh later
+        // Silent — the user can refresh manually from Home.
       }
     }
 
-    function handleVisibilityChange() {
+    async function init() {
+      await refreshStore();
+      await syncFolder();
+      await syncFile();
+    }
+
+    function onVisibility() {
       if (document.visibilityState !== 'visible') return;
-
-      // Pull the latest active Dropbox save on focus (has its own debounce).
-      // This is the "save in Delta → open Pokedex and it's current" path.
+      // "Save in Delta → open the Pokédex and it's current."
       refreshActiveDropboxGame();
-
-      // Debounce: skip if last sync was less than 5 seconds ago
       const now = Date.now();
-      if (now - lastDeltaSyncRef.current < 5000) return;
-
-      tryDeltaFileAutoSync();
+      if (now - lastFocusSync < FOCUS_DEBOUNCE_MS) return;
+      lastFocusSync = now;
+      syncFile();
     }
 
     init();
-
-    // Also attempt a Dropbox pull on cold start.
     refreshActiveDropboxGame();
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [setSaves, setSavesLoading, setRegistry, setConnectedDirectory, setLastSyncTime, setSyncing]);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
 }

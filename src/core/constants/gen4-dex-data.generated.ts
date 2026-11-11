@@ -5,7 +5,6 @@
  * run fills them. Do NOT hand-edit — regenerate from the workflow output. The
  * hand-seeded anchors in gen4-dex-data.ts (GEN4_DEX_SEED) override these.
  */
-/* eslint-disable */
 import type { Gen4Entry } from "./gen4-dex-data";
 
 export const GEN4_DEX_GENERATED: Record<number, Gen4Entry> = {

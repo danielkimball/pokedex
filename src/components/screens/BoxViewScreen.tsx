@@ -247,7 +247,7 @@ export function BoxViewScreen() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const currentBox = Number(searchParams.get('box') ?? 0);
-  const { pokemon, loading, refresh } = useSavePokemon(id ?? null);
+  const { pokemon, loading } = useSavePokemon(id ?? null);
   const [selectedPokemon, setSelectedPokemon] = useState<PokemonRecord | null>(null);
   const [sendingToHomeId, setSendingToHomeId] = useState<string | null>(null);
   const [sorting, setSorting] = useState(false);
@@ -280,7 +280,6 @@ export function BoxViewScreen() {
     setSorting(true);
     try {
       await reorganizeBoxes(id, criteria);
-      await refresh();
     } catch (e) {
       alert(e instanceof Error ? e.message : 'Sort failed');
     } finally {
@@ -483,7 +482,6 @@ export function BoxViewScreen() {
                   setSendingToHomeId(selectedPokemon.id);
                   try {
                     await transferToHome(id, selectedPokemon.id);
-                    await refresh();
                     setSelectedPokemon(null);
                   } catch (e) {
                     alert(e instanceof Error ? e.message : 'Transfer failed');

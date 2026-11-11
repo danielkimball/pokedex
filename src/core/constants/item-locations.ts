@@ -234,6 +234,3 @@ export function getItemLocation(value: string): ItemLocationEntry | undefined {
   return ITEM_BY_SLUG.get(normalizeItemSlug(value));
 }
 
-export function itemLocationSlug(value: string): string | undefined {
-  return getItemLocation(value)?.slug;
-}

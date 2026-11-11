@@ -1156,7 +1156,7 @@ export interface Gen4CardArtSource {
 
 /** Resolve both the illustration path and the printed-card design era. */
 export function gen4CardArtSource(species: number, game?: string | null): Gen4CardArtSource | null {
-  const order = (game && GEN4_ERA_ORDER[game]) ?? GEN4_DEFAULT_ORDER;
+  const order = (game ? GEN4_ERA_ORDER[game] : undefined) ?? GEN4_DEFAULT_ORDER;
   for (const era of order) {
     const map = era === 'hgss' ? GEN4_CARD_ART_HGSS
               : era === 'pl'   ? GEN4_CARD_ART_PL

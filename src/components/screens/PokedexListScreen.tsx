@@ -13,8 +13,6 @@ import { DexCardView } from './DexCardView';
 import { GameProgressionView } from '../pokedex/GameProgressionView';
 import { PROGRESSION_GAME_OPTIONS, getGuide } from '../../core/constants/progression-registry';
 
-const SPRITE_URL = (n: number) => defaultSpriteUrl(n);
-
 /** National Dex ranges per generation (inclusive). */
 const GEN_RANGES: Record<number, [number, number]> = {
   1: [1, 151],
@@ -282,6 +280,8 @@ export function PokedexListScreen() {
 
   /** Enter story mode for a cartridge; auto-focus a matching save when possible. */
   const enterStory = useCallback((gameId: string) => {
+    // Platinum has its own full catch-as-you-go guide.
+    if (gameId === 'Platinum') { navigate('/platinum'); return; }
     setDexProgression(gameId);
     setDexVersion('all');
     const g = getGuide(gameId);
@@ -291,7 +291,7 @@ export function PokedexListScreen() {
       const match = saves.find(sv => g.matchSave(sv));
       if (match) setDexSaveId(match.id);
     }
-  }, [setDexProgression, setDexVersion, setDexGen, setDexSaveId, saves]);
+  }, [navigate, setDexProgression, setDexVersion, setDexGen, setDexSaveId, saves]);
 
   const enterCollection = useCallback(() => {
     setDexProgression(null);
@@ -334,11 +334,11 @@ export function PokedexListScreen() {
               style={isStory ? s.modeSegOn : s.modeSegOff}
               onClick={() => {
                 if (!isStory) {
-                  // Prefer a save's game, else HeartGold / Yellow
-                  const fromSave = focusedSave?.game && getGuide(focusedSave.game)
-                    ? focusedSave.game
-                    : saves.map(sv => sv.game).find(g => g && getGuide(g))
-                      ?? 'HeartGold';
+                  // Prefer the focused save's game, then any save's, else HeartGold.
+                  const hasGuide = (g?: string) => !!g && (g === 'Platinum' || !!getGuide(g));
+                  const fromSave = hasGuide(focusedSave?.game)
+                    ? focusedSave!.game!
+                    : saves.map(sv => sv.game).find(hasGuide) ?? 'HeartGold';
                   enterStory(fromSave);
                 }
               }}
@@ -603,7 +603,7 @@ export function PokedexListScreen() {
                     </span>
                     <span style={s.dexNum}>#{String(dexNum).padStart(3, '0')}</span>
                     <img
-                      src={SPRITE_URL(dexNum)}
+                      src={defaultSpriteUrl(dexNum)}
                       alt={name}
                       style={s.sprite}
                       loading="lazy"

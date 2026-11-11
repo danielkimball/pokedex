@@ -1,36 +1,32 @@
 /**
- * Live "owned species" set from a save's raw bytes.
- * Includes party, PC, and Day Care so catch status stays correct without a full re-import.
+ * Live "owned species" set from a save's raw bytes (party + PC + Day Care), so
+ * catch status stays right even for records imported by an older build.
+ * Parsing a 512 KB save isn't free, so results are cached per import.
  */
 
 import type { SaveRecord } from '../db/schema';
 import { parseSaveFile } from '../core/parser/save-file';
 import { detectGeneration, parseLegacySave } from '../core/parser/detect-any';
 
-/** Species currently owned in this save (party + boxes + daycare). */
+const cache = new Map<string, Set<number>>();
+
 export function ownedSpeciesFromSave(save: SaveRecord): Set<number> {
-  const set = new Set<number>();
-  if (!save.rawData) return set;
+  const key = `${save.id}:${save.importDate}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
 
+  let owned = new Set<number>();
   try {
-    const bytes = new Uint8Array(save.rawData);
-    const gen = save.generation ?? detectGeneration(bytes);
-
-    if (gen === 4 || save.gameVersion === 'HGSS' || save.gameVersion === 'DP' || save.gameVersion === 'Pt') {
-      const parsed = parseSaveFile(save.rawData);
-      for (const sp of parsed.uniqueSpecies) set.add(sp);
-      return set;
-    }
-
-    if (gen === 1 || gen === 2 || gen === 3) {
+    const gen = save.generation ?? detectGeneration(new Uint8Array(save.rawData));
+    if (gen === 4) {
+      owned = parseSaveFile(save.rawData).uniqueSpecies;
+    } else {
       const legacy = parseLegacySave(save.rawData, save.filename);
-      if (legacy) {
-        for (const m of legacy.mons) set.add(m.species);
-      }
+      if (legacy) owned = new Set(legacy.mons.map(m => m.species));
     }
   } catch {
-    // Fall back to empty — caller merges IndexedDB records.
+    // Unreadable save — callers fall back to the IndexedDB rows.
   }
-
-  return set;
+  cache.set(key, owned);
+  return owned;
 }

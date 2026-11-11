@@ -14,18 +14,6 @@ export function readU32(data: DataView, offset: number): number {
   return data.getUint32(offset, true);
 }
 
-export function readI8(data: DataView, offset: number): number {
-  return data.getInt8(offset);
-}
-
-export function readI16(data: DataView, offset: number): number {
-  return data.getInt16(offset, true);
-}
-
-export function readI32(data: DataView, offset: number): number {
-  return data.getInt32(offset, true);
-}
-
 export function writeU8(data: DataView, offset: number, value: number): void {
   data.setUint8(offset, value);
 }
@@ -38,23 +26,12 @@ export function writeU32(data: DataView, offset: number, value: number): void {
   data.setUint32(offset, value, true);
 }
 
-/** Read a slice of bytes as a new Uint8Array (copy). */
-export function readBytes(data: Uint8Array, offset: number, length: number): Uint8Array {
-  return data.slice(offset, offset + length);
-}
-
 /** Create a DataView over an ArrayBuffer or Uint8Array. */
 export function toDataView(buf: ArrayBuffer | Uint8Array): DataView {
   if (buf instanceof Uint8Array) {
     return new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   }
   return new DataView(buf);
-}
-
-/** Create a Uint8Array view (no copy) of an ArrayBuffer. */
-export function toUint8Array(buf: ArrayBuffer | Uint8Array): Uint8Array {
-  if (buf instanceof Uint8Array) return buf;
-  return new Uint8Array(buf);
 }
 
 /** Clone an ArrayBuffer. */

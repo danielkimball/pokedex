@@ -120,7 +120,7 @@ const DETECTION_CONFIGS: DetectionConfig[] = [
 const EXPECTED_SAVE_SIZE = 0x80000; // 512 KB
 
 /** Footer is the last 0x10 (16) bytes of each block */
-export const FOOTER_SIZE = 0x10;
+const FOOTER_SIZE = 0x10;
 
 /** CRC-16 is at offset 0x0E within the footer (last 2 bytes) */
 const CRC_OFFSET_IN_FOOTER = 0x0E;
@@ -171,11 +171,3 @@ function validateBlock(data: Uint8Array, offset: number, blockSize: number): boo
   return computed === stored;
 }
 
-/**
- * Get the configuration for a detected game version.
- */
-export function getGameConfig(version: GameVersion): DetectionConfig {
-  const config = DETECTION_CONFIGS.find(c => c.version === version);
-  if (!config) throw new Error(`Unknown game version: ${version}`);
-  return config;
-}

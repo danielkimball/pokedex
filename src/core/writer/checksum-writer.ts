@@ -16,7 +16,7 @@ const BACKUP_OFFSET = 0x40000;
  * @param blockOffset - Start of the block
  * @param blockSize - Total block size including footer
  */
-export function updateBlockCRC(saveData: Uint8Array, blockOffset: number, blockSize: number): void {
+function updateBlockCRC(saveData: Uint8Array, blockOffset: number, blockSize: number): void {
   const dataSize = blockSize - FOOTER_SIZE;
   const computed = crc16(saveData, blockOffset, dataSize);
 
@@ -29,7 +29,7 @@ export function updateBlockCRC(saveData: Uint8Array, blockOffset: number, blockS
 /**
  * Increment the save counter in a block's footer.
  */
-export function incrementSaveCounter(saveData: Uint8Array, blockOffset: number, blockSize: number): number {
+function incrementSaveCounter(saveData: Uint8Array, blockOffset: number, blockSize: number): number {
   const dataSize = blockSize - FOOTER_SIZE;
   const counterOffset = blockOffset + dataSize;
 
@@ -55,7 +55,7 @@ export function incrementSaveCounter(saveData: Uint8Array, blockOffset: number, 
 /**
  * Mirror a block to its backup location (or primary if currently at backup).
  */
-export function mirrorBlock(saveData: Uint8Array, blockOffset: number, blockSize: number): void {
+function mirrorBlock(saveData: Uint8Array, blockOffset: number, blockSize: number): void {
   const isBackup = blockOffset >= BACKUP_OFFSET;
   const mirrorOffset = isBackup
     ? blockOffset - BACKUP_OFFSET

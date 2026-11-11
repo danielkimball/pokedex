@@ -8,10 +8,10 @@
 import { parseSaveFile } from '../../core/parser/save-file';
 import { writeSaveFile, type SaveModification } from '../../core/writer/save-writer';
 import type { GameVersion } from '../../core/parser/save-detector';
-import { getSave, getSaveRawData, refreshSaveAfterModification } from '../../db/save-store';
+import { getSave } from '../../db/save-store';
 import { createBackup } from '../../db/backup-store';
 import { SPECIES } from '../../core/constants/species';
-import { useAppStore } from '../store';
+import { applySaveEdit, assertWritable } from './persist';
 import type { Pokemon } from '../../core/parser/pokemon-parser';
 
 export type BoxSortCriteria = 'name' | 'number' | 'level';
@@ -29,8 +29,8 @@ export async function reorganizeBoxes(saveId: string, sortBy: BoxSortCriteria): 
   // 1. Get save record and raw data
   const save = await getSave(saveId);
   if (!save) throw new Error('Save not found');
-  const rawData = await getSaveRawData(saveId);
-  if (!rawData) throw new Error('Save data not found');
+  assertWritable(save);
+  const rawData = save.rawData;
 
   // 2. Auto-backup before modification
   await createBackup(saveId, rawData, 'box-sort', save.trainerName, save.gameVersion);
@@ -121,14 +121,6 @@ export async function reorganizeBoxes(saveId: string, sortBy: BoxSortCriteria): 
   // 6. Write the modified save file (no partyCount needed since party is untouched)
   const newBuffer = writeSaveFile(rawData, version, mods);
 
-  // 7. Refresh the save in the database
-  await refreshSaveAfterModification(saveId, newBuffer);
-
-  // 8. Update app state
-  const store = useAppStore.getState();
-  if (store.activeSaveId === saveId) {
-    store.setActiveSave(saveId, parseSaveFile(newBuffer));
-  }
-  const { getAllSaves } = await import('../../db/save-store');
-  store.setSaves(await getAllSaves());
+  // 7. Persist + refresh the store
+  await applySaveEdit(save, newBuffer);
 }

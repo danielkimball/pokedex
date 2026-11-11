@@ -1,5 +1,5 @@
 export const POKEDEX_BACK_EDGE_PX = 36;
-export const POKEDEX_SWIPE_COMMIT_PX = 70;
+const POKEDEX_SWIPE_COMMIT_PX = 70;
 
 export type PokedexShellSwipeAction = 'back-to-list' | 'show-data' | 'show-main' | 'snap-back';
 

@@ -5,6 +5,7 @@
  */
 
 import { getDB, type BackupRecord } from './schema';
+import { shareOrDownload } from '../utils/share-file';
 
 const MAX_BACKUPS_PER_SAVE = 10;
 
@@ -49,13 +50,13 @@ export async function listBackups(saveId: string): Promise<Omit<BackupRecord, 'r
   // Sort newest first, return without rawData to save memory
   return all
     .sort((a, b) => b.timestamp - a.timestamp)
-    .map(({ rawData: _, ...rest }) => rest);
+    .map(({ rawData, ...rest }) => (void rawData, rest));
 }
 
 /**
  * Get a single backup including its raw data.
  */
-export async function getBackup(backupId: string): Promise<BackupRecord | undefined> {
+async function getBackup(backupId: string): Promise<BackupRecord | undefined> {
   const db = await getDB();
   return db.get('backups', backupId);
 }
@@ -66,21 +67,6 @@ export async function getBackup(backupId: string): Promise<BackupRecord | undefi
 export async function deleteBackup(backupId: string): Promise<void> {
   const db = await getDB();
   await db.delete('backups', backupId);
-}
-
-/**
- * Delete all backups for a save.
- */
-export async function deleteBackupsForSave(saveId: string): Promise<void> {
-  const db = await getDB();
-  const tx = db.transaction('backups', 'readwrite');
-  const index = tx.store.index('by-save');
-  let cursor = await index.openCursor(saveId);
-  while (cursor) {
-    await cursor.delete();
-    cursor = await cursor.continue();
-  }
-  await tx.done;
 }
 
 /**
@@ -95,11 +81,9 @@ async function pruneBackups(saveId: string): Promise<void> {
   all.sort((a, b) => b.timestamp - a.timestamp);
   const toDelete = all.slice(MAX_BACKUPS_PER_SAVE);
 
+  if (toDelete.length === 0) return;
   const tx = db.transaction('backups', 'readwrite');
-  for (const backup of toDelete) {
-    await tx.store.delete(backup.id);
-  }
-  await tx.done;
+  await Promise.all([...toDelete.map(b => tx.store.delete(b.id)), tx.done]);
 }
 
 /**
@@ -108,26 +92,8 @@ async function pruneBackups(saveId: string): Promise<void> {
 export async function downloadBackup(backupId: string): Promise<void> {
   const backup = await getBackup(backupId);
   if (!backup) throw new Error('Backup not found');
-
-  const blob = new Blob([backup.rawData], { type: 'application/octet-stream' });
-  const filename = `backup_${backup.trainerName}_${new Date(backup.timestamp).toISOString().slice(0, 19).replace(/[:-]/g, '')}.sav`;
-
-  // Try share API (iOS), else download
-  if (navigator.share && navigator.canShare?.({ files: [new File([blob], filename)] })) {
-    try {
-      await navigator.share({ files: [new File([blob], filename)], title: 'Pokemon Save Backup' });
-      return;
-    } catch { /* fall through */ }
-  }
-
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  const stamp = new Date(backup.timestamp).toISOString().slice(0, 19).replace(/[:-]/g, '');
+  await shareOrDownload(backup.rawData, `backup_${backup.trainerName}_${stamp}.sav`, 'Pokemon Save Backup');
 }
 
 /**
@@ -137,30 +103,12 @@ export async function restoreBackup(backupId: string): Promise<void> {
   const backup = await getBackup(backupId);
   if (!backup) throw new Error('Backup not found');
 
-  const { refreshSaveAfterModification } = await import('./save-store');
-  const { parseSaveFile } = await import('../core/parser/save-file');
-  const { useAppStore } = await import('../state/store');
+  const { getSave } = await import('./save-store');
+  const { applySaveEdit } = await import('../state/actions/persist');
+  const current = await getSave(backup.saveId);
+  if (!current) throw new Error('The save this backup belongs to no longer exists');
 
-  // Create a backup of the CURRENT state before restoring (so restore is reversible)
-  const { getSaveRawData, getSave } = await import('./save-store');
-  const currentRaw = await getSaveRawData(backup.saveId);
-  const currentSave = await getSave(backup.saveId);
-  if (currentRaw && currentSave) {
-    await createBackup(
-      backup.saveId,
-      currentRaw,
-      'pre-restore',
-      currentSave.trainerName,
-      currentSave.gameVersion,
-    );
-  }
-
-  await refreshSaveAfterModification(backup.saveId, backup.rawData);
-
-  const store = useAppStore.getState();
-  if (store.activeSaveId === backup.saveId) {
-    store.setActiveSave(backup.saveId, parseSaveFile(backup.rawData));
-  }
-  const { getAllSaves } = await import('./save-store');
-  store.setSaves(await getAllSaves());
+  // Back up the current state first so a restore can itself be undone.
+  await createBackup(backup.saveId, current.rawData, 'pre-restore', current.trainerName, current.gameVersion);
+  await applySaveEdit(current, backup.rawData);
 }
