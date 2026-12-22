@@ -1,35 +1,36 @@
 import type { ComponentType } from 'react';
-import { createBrowserRouter, RouterProvider } from 'react-router-dom';
-import { PokedexShell } from './components/layout/PokedexShell';
-import { HomeScreen } from './components/screens/HomeScreen';
-import { useInitializeApp } from './hooks/usePokedexRegistry';
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom';
+import { HomeScreen } from './components/home/HomeScreen';
+import { Shell } from './components/shell/Shell';
+import { StaleApp } from './components/shell/StaleApp';
+import { useInitializeApp } from './hooks/useAppStart';
 
-/**
- * Every screen except Home is its own chunk. The Dex entry alone pulls ~1 MB of
- * HGSS encounter + learnset tables, so nothing heavy ships with the first paint.
- */
+/** Every screen except Home is its own download, so the device shows up at once. */
 function screen<M>(load: () => Promise<M>, pick: (module: M) => ComponentType) {
   return async () => ({ Component: pick(await load()) });
 }
 
 const router = createBrowserRouter([
   {
-    path: '/',
-    element: <PokedexShell />,
+    element: <Shell />,
+    errorElement: <StaleApp />,
     children: [
-      { index: true, element: <HomeScreen /> },
-      { path: 'dex', lazy: screen(() => import('./components/screens/PokedexListScreen'), m => m.PokedexListScreen) },
-      { path: 'dex/:number', lazy: screen(() => import('./components/screens/DexEntryScreen'), m => m.DexEntryScreen) },
-      { path: 'platinum', lazy: screen(() => import('./components/screens/PlatinumGuideScreen'), m => m.PlatinumGuideScreen) },
-      { path: 'items', lazy: screen(() => import('./components/screens/ItemsScreen'), m => m.ItemsScreen) },
-      { path: 'saves', lazy: screen(() => import('./components/screens/SaveManagerScreen'), m => m.SaveManagerScreen) },
-      { path: 'saves/:id/boxes', lazy: screen(() => import('./components/screens/BoxViewScreen'), m => m.BoxViewScreen) },
-      { path: 'saves/:id/party', lazy: screen(() => import('./components/screens/PartyViewScreen'), m => m.PartyViewScreen) },
-      { path: 'saves/:id/export', lazy: screen(() => import('./components/screens/ExportScreen'), m => m.ExportScreen) },
-      { path: 'home', lazy: screen(() => import('./components/screens/PokemonHomeScreen'), m => m.PokemonHomeScreen) },
-      { path: 'diff', lazy: screen(() => import('./components/screens/DiffResultScreen'), m => m.DiffResultScreen) },
+      { path: '/', element: <HomeScreen /> },
+      { path: '/dex', lazy: screen(() => import('./components/dex/DexScreen'), m => m.DexScreen) },
+      { path: '/dex/:number', lazy: screen(() => import('./components/dex/EntryScreen'), m => m.EntryScreen) },
+      { path: '/cards', lazy: screen(() => import('./components/cards/CardsScreen'), m => m.CardsScreen) },
+      { path: '/boxes', lazy: screen(() => import('./components/boxes/BoxesScreen'), m => m.BoxesScreen) },
+      { path: '/hunt', lazy: screen(() => import('./components/hunt/HuntScreen'), m => m.HuntScreen) },
+      { path: '/guide', lazy: screen(() => import('./components/guide/GuideScreen'), m => m.GuideScreen) },
+      { path: '/items', lazy: screen(() => import('./components/items/ItemsScreen'), m => m.ItemsScreen) },
+      { path: '/games/:id', lazy: screen(() => import('./components/games/GameScreen'), m => m.GameScreen) },
+      { path: '/connections', lazy: screen(() => import('./components/games/ConnectionsScreen'), m => m.ConnectionsScreen) },
+      { path: '/changes', lazy: screen(() => import('./components/home/ChangesScreen'), m => m.ChangesScreen) },
     ],
   },
+  { path: '/cards/:id', errorElement: <StaleApp />, lazy: screen(() => import('./components/cards/CardViewer'), m => m.CardViewer) },
+  // Addresses from the older app.
+  { path: '*', element: <Navigate to="/" replace /> },
 ]);
 
 export default function App() {

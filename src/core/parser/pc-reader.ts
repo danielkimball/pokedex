@@ -4,26 +4,16 @@
  * PC storage layout:
  * - 18 boxes × 30 slots per box
  * - Each slot is 136 bytes (stored Pokemon, no battle stats)
- * - DP/Pt: 30 × 136 = 4080 bytes per box (0xFF0)
+ * - DP/Pt: boxes start 4 bytes in, 30 × 136 = 4080 bytes each (0xFF0)
  * - HGSS: 4096 bytes per box (0x1000) — 16 bytes padding per box
  */
 
 import { parsePokemon, STORED_SIZE, type Pokemon } from './pokemon-parser';
+import { GEN4_LAYOUT } from './gen4-layout';
 import type { GameVersion } from './save-detector';
 
 export const BOX_COUNT = 18;
 export const SLOTS_PER_BOX = 30;
-
-interface PCOffsets {
-  startOffset: number;
-  boxSize: number;
-}
-
-const PC_OFFSETS: Record<GameVersion, PCOffsets> = {
-  DP: { startOffset: 0x0, boxSize: SLOTS_PER_BOX * STORED_SIZE }, // 4080
-  Pt: { startOffset: 0x0, boxSize: SLOTS_PER_BOX * STORED_SIZE },
-  HGSS: { startOffset: 0x0, boxSize: 0x1000 }, // 4096 (16 bytes padding)
-};
 
 export interface BoxData {
   boxIndex: number;
@@ -34,11 +24,11 @@ export interface BoxData {
  * Read all PC boxes from the storage block.
  */
 export function readPC(storageBlock: Uint8Array, version: GameVersion): BoxData[] {
-  const config = PC_OFFSETS[version];
+  const { boxStart, boxStride } = GEN4_LAYOUT[version];
   const boxes: BoxData[] = [];
 
   for (let box = 0; box < BOX_COUNT; box++) {
-    const boxOffset = config.startOffset + box * config.boxSize;
+    const boxOffset = boxStart + box * boxStride;
     const pokemon: (Pokemon | null)[] = [];
 
     for (let slot = 0; slot < SLOTS_PER_BOX; slot++) {

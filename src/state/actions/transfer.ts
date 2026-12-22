@@ -1,138 +1,147 @@
-/**
- * Transfer Pokemon between a save file and Home storage.
- * Works for all supported generations (Gen 4: DP, Pt, HGSS).
- */
+/** Move Pokémon between saves and HOME. */
 
-import { parseSaveFile, type ParsedSave } from '../../core/parser/save-file';
-import { writeSaveFile, type SaveModification } from '../../core/writer/save-writer';
-import type { GameVersion } from '../../core/parser/save-detector';
+import { pk3ToPk4 } from '../../core/converter/pk3-to-pk4';
 import { recordToPokemon } from '../../core/converter/record-to-pokemon';
-import { getSave } from '../../db/save-store';
-import { createBackup } from '../../db/backup-store';
-import { getPokemonById } from '../../db/pokemon-store';
-import { addToHome, removeFromHome, getHomePokemon } from '../../db/home-store';
-import type { PokemonRecord, HomePokemonRecord } from '../../db/schema';
-import { applySaveEdit, assertWritable } from './persist';
+import { readPk3 } from '../../core/parser/gen3-parser';
+import { parsePokemon } from '../../core/parser/pokemon-parser';
+import { SPECIES } from '../../core/constants/species';
+import { addToSave, rearrangeBoxes, takeFromSave } from '../../core/transfer/move-in-save';
+import { arriveIssue, canEditFamily, formatOf, leaveIssue } from '../../core/transfer/move-rules';
+import { serializePokemonStored } from '../../core/writer/pokemon-writer';
+import { backupOf, pruneBackups } from '../../db/backup-store';
+import { getAllHomePokemon } from '../../db/home-store';
+import { getAllPokemon } from '../../db/pokemon-store';
+import { commit, getSave, type SaveChange } from '../../db/save-store';
+import type { BackupRecord, HomePokemonRecord, PokemonRecord, SaveRecord } from '../../db/schema';
+import { editedSave, exclusive, refreshStore } from './persist';
 
-/** Build a HomePokemonRecord from a PokemonRecord and source info. */
-function toHomeRecord(
-  record: PokemonRecord,
-  sourceSaveId: string,
-  sourceGameVersion: string,
-): HomePokemonRecord {
+export const HOME = 'home';
+/** `'home'` or a save id. */
+export type Place = string;
+
+/** Facts the rules and box sorting need, read from stored bytes of either format. */
+function read(stored: Uint8Array): { species: number; isEgg: boolean; form?: number } {
+  const mon = stored.length === 136 ? parsePokemon(stored) : readPk3(stored);
+  if (!mon) throw new Error('That Pokémon’s data couldn’t be read.');
+  return mon;
+}
+const isEgg = (stored: Uint8Array) => read(stored).isEgg;
+
+const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+const fromBase64 = (text: string) => Uint8Array.from(atob(text), c => c.charCodeAt(0));
+
+function homeBytes(record: HomePokemonRecord): Uint8Array {
+  if (record.raw) return fromBase64(record.raw);
+  // Deposited by an older version of this app, which kept no raw bytes.
+  return serializePokemonStored(recordToPokemon(record, { includeBattleStats: false }));
+}
+
+function toHome(mon: PokemonRecord, stored: Uint8Array, save: SaveRecord): HomePokemonRecord {
+  const { saveId, location, containerIndex, slotIndex, ...rest } = mon;
+  void location; void containerIndex; void slotIndex;
   return {
+    ...rest,
     id: crypto.randomUUID(),
-    identityKey: record.identityKey,
-    species: record.species,
-    nickname: record.nickname,
-    level: record.level,
-    pid: record.pid,
-    otId: record.otId,
-    otSid: record.otSid,
-    otName: record.otName,
-    isShiny: record.isShiny,
-    isEgg: record.isEgg,
-    nature: record.nature,
-    ability: record.ability,
-    heldItem: record.heldItem,
-    form: record.form,
-    gender: record.gender,
-    moves: record.moves,
-    ivs: record.ivs,
-    evs: record.evs,
-    originGame: record.originGame,
-    game: record.game,
-    generation: record.generation,
-    sourceSaveId,
-    sourceGameVersion,
+    sourceSaveId: saveId,
+    sourceGameVersion: save.gameVersion,
     depositedAt: Date.now(),
+    raw: toBase64(stored),
   };
 }
 
-/** Find first empty slot in parsed save: party first, then boxes. */
-function findFirstEmptySlot(parsed: ParsedSave): { location: 'party' | 'box'; containerIndex: number; slotIndex: number } {
-  for (let i = 0; i < 6; i++) {
-    if (!parsed.party.pokemon[i]) return { location: 'party', containerIndex: 0, slotIndex: i };
+async function editableSave(id: string): Promise<SaveRecord> {
+  const save = await getSave(id);
+  if (!save) throw new Error('That save is no longer here.');
+  if (!canEditFamily(save.gameVersion)) {
+    throw new Error(`Moving Pokémon isn’t available for ${save.game ?? save.gameVersion} yet.`);
   }
-  for (let boxIdx = 0; boxIdx < parsed.boxes.length; boxIdx++) {
-    const box = parsed.boxes[boxIdx];
-    for (let slot = 0; slot < box.pokemon.length; slot++) {
-      if (!box.pokemon[slot]) return { location: 'box', containerIndex: boxIdx, slotIndex: slot };
+  return save;
+}
+
+/**
+ * Move Pokémon from one place to another. Everything is worked out in memory and
+ * checked, then written in one transaction together with a backup of each save.
+ */
+export function moveMons(ids: string[], from: Place, to: Place, startBox = 0): Promise<void> {
+  return exclusive(async () => {
+    if (from === to || ids.length === 0) return;
+    const source = from === HOME ? null : await editableSave(from);
+    const target = to === HOME ? null : await editableSave(to);
+
+    const all: (HomePokemonRecord | PokemonRecord)[] = source ? await getAllPokemon() : await getAllHomePokemon();
+    const mons = ids.map(id => {
+      const mon = all.find(m => m.id === id);
+      if (!mon) throw new Error('That Pokémon has moved. Try again.');
+      const issue = leaveIssue(mon) ?? (target && arriveIssue(mon, target.gameVersion));
+      if (issue) throw new Error(`${mon.nickname || SPECIES[mon.species]}: ${issue}`);
+      return mon;
+    });
+
+    const saves: SaveChange[] = [];
+    const backups: BackupRecord[] = [];
+    let bytes: Uint8Array[];
+    if (source) {
+      const refs = (mons as PokemonRecord[]).map(m => ({
+        location: m.location === 'party' ? ('party' as const) : ('box' as const),
+        box: m.containerIndex,
+        slot: m.slotIndex,
+      }));
+      const result = takeFromSave(source.rawData, refs, isEgg);
+      bytes = result.taken;
+      bytes.forEach((stored, i) => {
+        if (read(stored).species !== mons[i].species) throw new Error('That Pokémon has moved. Try again.');
+      });
+      saves.push(editedSave(source, result.raw));
+      backups.push(backupOf(source, `Before moving ${describe(mons)} out`));
+    } else {
+      bytes = (mons as HomePokemonRecord[]).map(homeBytes);
     }
-  }
-  throw new Error('No empty slot in save (party and boxes are full)');
-}
 
-/**
- * Transfer a Pokemon from a save file into Home. Removes it from the save.
- */
-export async function transferToHome(saveId: string, pokemonId: string): Promise<void> {
-  const save = await getSave(saveId);
-  if (!save) throw new Error('Save not found');
-  assertWritable(save);
-  const rawData = save.rawData;
+    if (target) {
+      const targetFormat = formatOf(target.generation);
+      const arriving = bytes.map(stored =>
+        stored.length === 80 && targetFormat === 'pk4' ? pk3ToPk4(stored, target.gameVersion) : stored);
+      saves.push(editedSave(target, addToSave(target.rawData, arriving, startBox)));
+      backups.push(backupOf(target, `Before moving ${describe(mons)} in`));
+    }
 
-  const pokemon = await getPokemonById(pokemonId);
-  if (!pokemon || pokemon.saveId !== saveId) throw new Error('Pokemon not found in this save');
-
-  // Auto-backup before modification
-  await createBackup(saveId, rawData, 'transfer-to-home', save.trainerName, save.gameVersion);
-
-  const version = save.gameVersion as GameVersion;
-  const parsed = parseSaveFile(rawData);
-
-  const homeRecord = toHomeRecord(pokemon, saveId, save.gameVersion);
-  await addToHome(homeRecord);
-
-  const mods: SaveModification[] = [];
-  if (pokemon.location === 'party') {
-    mods.push({ type: 'clear_party', containerIndex: 0, slotIndex: pokemon.slotIndex });
-  } else {
-    mods.push({ type: 'clear_box', containerIndex: pokemon.containerIndex, slotIndex: pokemon.slotIndex });
-  }
-
-  const currentPartyCount = parsed.party.pokemon.filter(Boolean).length;
-  const newPartyCount = pokemon.location === 'party' ? currentPartyCount - 1 : currentPartyCount;
-  const newBuffer = writeSaveFile(rawData, version, mods, {
-    partyCount: mods.some(m => m.type === 'clear_party') ? newPartyCount : undefined,
+    await commit({
+      saves,
+      backups,
+      homeRemove: source ? [] : ids,
+      homeAdd: target ? [] : (mons as PokemonRecord[]).map((m, i) => toHome(m, bytes[i], source!)),
+    });
+    for (const { save } of saves) await pruneBackups(save.id);
+    await refreshStore();
   });
-
-  await applySaveEdit(save, newBuffer);
 }
 
-/**
- * Transfer a Pokemon from Home into a save file. Places it in the first empty slot (party or box).
- */
-export async function transferFromHome(homePokemonId: string, saveId: string): Promise<void> {
-  const homeMon = await getHomePokemon(homePokemonId);
-  if (!homeMon) throw new Error('Pokemon not found in Home');
+function describe(mons: { species: number }[]): string {
+  return mons.length === 1 ? SPECIES[mons[0].species] : `${mons.length} Pokémon`;
+}
 
-  const save = await getSave(saveId);
-  if (!save) throw new Error('Save not found');
-  assertWritable(save);
-  const rawData = save.rawData;
+export type BoxSort = 'number' | 'name' | 'level';
 
-  // Auto-backup before modification
-  await createBackup(saveId, rawData, 'transfer-from-home', save.trainerName, save.gameVersion);
-
-  const parsed = parseSaveFile(rawData);
-  const slot = findFirstEmptySlot(parsed);
-  const version = save.gameVersion as GameVersion;
-  const pokemon = recordToPokemon(homeMon, { includeBattleStats: slot.location === 'party' });
-
-  const mods: SaveModification[] =
-    slot.location === 'party'
-      ? [{ type: 'set_party', pokemon, containerIndex: 0, slotIndex: slot.slotIndex }]
-      : [{ type: 'set_box', pokemon, containerIndex: slot.containerIndex, slotIndex: slot.slotIndex }];
-
-  const newPartyCount =
-    slot.location === 'party'
-      ? parsed.party.pokemon.filter(Boolean).length + 1
-      : parsed.party.pokemon.filter(Boolean).length;
-  const newBuffer = writeSaveFile(rawData, version, mods, {
-    partyCount: slot.location === 'party' ? newPartyCount : undefined,
+/** Sort a save's boxes, packed from Box 1. The party is left alone. */
+export function sortBoxes(saveId: string, by: BoxSort): Promise<void> {
+  return exclusive(async () => {
+    const save = await editableSave(saveId);
+    const facts = new Map<string, { species: number; level: number }>();
+    for (const m of await getAllPokemon()) if (m.saveId === saveId) facts.set(key(m.species, m.pid), m);
+    const lookup = (stored: Uint8Array) => {
+      const { species } = read(stored);
+      const pid = new DataView(stored.buffer, stored.byteOffset).getUint32(0, true);
+      return { species, level: facts.get(key(species, pid))?.level ?? 0 };
+    };
+    const raw = rearrangeBoxes(save.rawData, (a, b) => {
+      const x = lookup(a), y = lookup(b);
+      if (by === 'level' && x.level !== y.level) return y.level - x.level;
+      if (by === 'name' && x.species !== y.species) return SPECIES[x.species].localeCompare(SPECIES[y.species]);
+      return x.species - y.species;
+    });
+    await commit({ saves: [editedSave(save, raw)], backups: [backupOf(save, 'Before sorting boxes')] });
+    await pruneBackups(saveId);
+    await refreshStore();
   });
-
-  await applySaveEdit(save, newBuffer);
-  await removeFromHome(homePokemonId);
 }
+const key = (species: number, pid: number) => `${species}:${pid}`;

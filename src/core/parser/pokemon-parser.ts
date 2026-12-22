@@ -81,6 +81,8 @@ export interface Pokemon {
   form?: number;
   fatefulEncounter?: boolean;
   shinyLeaf?: number;
+  /** Ribbon bitfields: Sinnoh, Hoenn, Sinnoh contest. */
+  ribbons?: [number, number, number];
 
   // Block C - Condition
   nickname: string;
@@ -289,6 +291,7 @@ export function parsePokemon(raw: Uint8Array): Pokemon | null {
     ppUp1, ppUp2, ppUp3, ppUp4,
     ivHp, ivAtk, ivDef, ivSpe, ivSpa, ivSpd,
     isEgg, isNicknamed, form, fatefulEncounter, shinyLeaf,
+    ribbons: [readU32(blockView, 0x1C), readU32(blockView, bBase + 0x14), readU32(blockView, cBase + 0x18)],
     nickname, originGame,
     otName, dateEggReceived, dateMet,
     eggLocationDP, metLocationDP, eggLocationPt, metLocationPt,

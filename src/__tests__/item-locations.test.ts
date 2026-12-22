@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HGSS_KANTO_DATA } from '../core/constants/hgss-kanto-data.generated';
+import { EVOLUTIONS } from '../core/constants/evolutions';
 import {
   GEN1_4_ITEM_LOCATIONS,
   ITEM_GAME_LABELS,
@@ -30,11 +30,12 @@ describe('Generation I-IV item acquisition catalog', () => {
     expect(missing).toEqual([]);
   });
 
-  it('resolves every evolution item referenced by the Kanto HGSS guide', () => {
-    const slugs = new Set(Object.values(HGSS_KANTO_DATA).flatMap(entry => (
-      [...entry.evolvesFrom, ...entry.evolvesTo].map(path => path.itemSlug).filter(Boolean) as string[]
+  it('knows where to get every item an evolution needs', () => {
+    const items = new Set(Object.values(EVOLUTIONS).flatMap(e => e.evolvesTo ?? []).flatMap(({ method }) => (
+      /holding (?:a |an |the )?(.+?)(?: at .*| \(.*)?$/i.exec(method)?.[1] ?? /^(?:Use )?(\w+ Stone)/.exec(method)?.[1] ?? []
     )));
-    for (const slug of slugs) expect(getItemLocation(slug), slug).toBeTruthy();
+    expect(items.size).toBeGreaterThan(10);
+    for (const item of items) expect(getItemLocation(item), item).toBeTruthy();
   });
 
   it('keeps machine moves and cartridge-specific locations separate', () => {

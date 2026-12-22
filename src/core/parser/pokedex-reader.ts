@@ -8,10 +8,10 @@
  */
 
 import { readGeneralBlock } from './block-reader';
+import { GEN4_LAYOUT } from './gen4-layout';
 import { detectGameVersion, type GameVersion } from './save-detector';
 import { parseTrainerInfo } from './trainer-reader';
 
-const POKEDEX_OFFSET: Record<GameVersion, number> = { DP: 0x12DC, Pt: 0x1328, HGSS: 0x12B8 };
 const MAGIC = 0xBEEFCAFE;
 const BITFIELD = 0x40;
 
@@ -36,7 +36,7 @@ function magicAt(block: Uint8Array, at: number): boolean {
 
 /** Pokédex flags from an active general block, or null if the dex isn't where expected. */
 export function readGen4Pokedex(general: Uint8Array, version: GameVersion): Gen4Pokedex | null {
-  const at = POKEDEX_OFFSET[version];
+  const at = GEN4_LAYOUT[version].pokedex;
   if (!magicAt(general, at) || at + 4 + BITFIELD * 2 > general.length) return null;
   return { caught: readFlags(general, at + 4), seen: readFlags(general, at + 4 + BITFIELD) };
 }

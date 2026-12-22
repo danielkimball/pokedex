@@ -3,18 +3,11 @@
  *
  * PKHeX SAV4: DaycareSlotSize = SIZE_4PARTY (236), 2 slots, stored PKM is
  * SIZE_4STORED (136) at the start of each slot.
- * HGSS DaycareOffset = 0x15FC within the general block.
  */
 
 import { parsePokemon, STORED_SIZE, PARTY_SIZE, type Pokemon } from './pokemon-parser';
+import { GEN4_LAYOUT } from './gen4-layout';
 import type { GameVersion } from './save-detector';
-
-const DAYCARE_OFFSET: Record<GameVersion, number> = {
-  // DP/Pt daycare offsets (PKHeX); HGSS confirmed 0x15FC
-  DP: 0x1408,
-  Pt: 0x1654,
-  HGSS: 0x15FC,
-};
 
 const DAYCARE_SLOTS = 2;
 
@@ -27,7 +20,7 @@ export interface DaycareData {
  * Empty slots return null (species 0 / decrypt failure).
  */
 export function readDaycare(generalBlock: Uint8Array, version: GameVersion): DaycareData {
-  const base = DAYCARE_OFFSET[version];
+  const base = GEN4_LAYOUT[version].daycare;
   const pokemon: (Pokemon | null)[] = [];
 
   for (let i = 0; i < DAYCARE_SLOTS; i++) {

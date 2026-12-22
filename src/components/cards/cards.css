@@ -1,0 +1,113 @@
+/* Trading cards. Everything is measured in the scan's own 600 x 825 pixels:
+   calc(N * var(--px)) is N of them, whatever size the card is drawn at. */
+.tcg {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 600 / 825;
+  container-type: inline-size;
+  border-radius: 4.6% / 3.35%;
+  overflow: hidden;
+  background: #d9d4c4;
+  color: #16130f;
+  font-family: 'Gill Sans', 'GillSans', 'Gill Sans MT', 'Seravek', 'Trebuchet MS', sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.tcg__scan { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* Out of focus until your own numbers are on it, so the original card's are never read as yours. */
+.tcg[data-state='loading'] > img.tcg__scan { filter: blur(2.2cqw); transform: scale(1.06); }
+.tcg__paint { opacity: 0; transition: opacity 0.18s; }
+.tcg[data-state='ready'] .tcg__paint { opacity: 1; }
+.tcg__ink { --px: calc(100cqw / 600); position: absolute; inset: 0; opacity: 0; transition: opacity 0.18s; transform: translate(calc(var(--dx) * var(--px)), calc(var(--dy) * var(--px))); }
+.tcg[data-state='ready'] .tcg__ink { opacity: 1; }
+.tcg__ink * { margin: 0; padding: 0; line-height: 1; }
+
+.tcg__name, .tcg__hp { position: absolute; display: flex; align-items: baseline; white-space: nowrap; font-weight: 700; }
+.tcg__name { transform-origin: 0 100%; transform: scaleX(0.92); }
+.tcg__name small { font-size: calc(17 * var(--px)); margin-left: calc(6 * var(--px)); }
+.tcg__hp { justify-content: flex-end; transform-origin: 100% 100%; transform: scaleX(0.92); }
+.tcg__shiny { position: absolute; color: #d29b00; text-shadow: 0 0 calc(3 * var(--px)) #fff6c8; font-size: calc(30 * var(--px)); }
+
+.tcg__body { position: absolute; top: calc(var(--top) * var(--px)); bottom: calc(var(--bottom) * var(--px)); left: calc(36 * var(--px)); right: calc(44 * var(--px)); display: flex; flex-direction: column; }
+.tcg__moves { list-style: none; flex: 1; min-height: 0; display: grid; grid-template-rows: repeat(var(--rows), 1fr); }
+.tcg__moves li { display: flex; align-items: center; gap: calc(16 * var(--px)); min-height: 0; }
+.tcg__moves img { width: calc(33 * var(--px)); height: calc(33 * var(--px)); flex: none; border-radius: 50%; box-shadow: 0 calc(1 * var(--px)) calc(2 * var(--px)) rgb(0 0 0 / 0.35); }
+.tcg__moves div { flex: 1; min-width: 0; }
+.tcg__moves b { display: block; font-size: calc(25 * var(--px)); font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; transform: scaleX(0.94); transform-origin: 0 50%; }
+.tcg__moves small { display: block; word-spacing: 0.12em; margin-top: calc(2 * var(--px)); font-size: calc(14.5 * var(--px)); white-space: nowrap; }
+.tcg__moves strong { font-size: calc(31 * var(--px)); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+.tcg__stats { margin-top: calc(4 * var(--px)); display: grid; grid-template-columns: calc(36 * var(--px)) repeat(var(--cols), 1fr); text-align: center; align-items: baseline; row-gap: calc(3 * var(--px)); font-variant-numeric: tabular-nums; }
+.tcg__stats b { font-size: calc(13 * var(--px)); font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; }
+.tcg__stats b.is-up { color: #b3170b; }
+.tcg__stats b.is-down { color: #0b4fa8; }
+.tcg__stats b.is-up::after { content: ' ▲'; font-size: 0.75em; }
+.tcg__stats b.is-down::after { content: ' ▼'; font-size: 0.75em; }
+.tcg__stats i { font-size: calc(14 * var(--px)); font-weight: 700; font-style: italic; text-align: left; }
+.tcg__stats em { font-size: calc(19 * var(--px)); font-weight: 600; font-style: normal; }
+.tcg__stats em.is-perfect { color: #b3170b; font-weight: 700; }
+.tcg__note { word-spacing: 0.12em; font-size: calc(14 * var(--px)); font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: calc(7 * var(--px)) 0 calc(3 * var(--px)); }
+.tcg__foot { position: absolute; }
+
+/* Darkness cards are printed in white */
+.is-white-name .tcg__name, .is-white-hp .tcg__hp, .is-white-body .tcg__body, .is-white-body .tcg__foot { color: #fff; }
+.is-white-body .tcg__stats b.is-up, .is-white-body .tcg__stats em.is-perfect { color: #ff9a86; }
+.is-white-body .tcg__stats b.is-down { color: #9fd0ff; }
+
+/* Base Set, Jungle, Fossil, Team Rocket */
+.tcg--base .tcg__name { left: calc(50 * var(--px)); bottom: calc(740 * var(--px)); font-size: calc(34 * var(--px)); }
+.tcg--base.tcg--evolved .tcg__name { left: calc(150 * var(--px)); }
+.tcg--base .tcg__hp { right: calc(105 * var(--px)); bottom: calc(742 * var(--px)); font-size: calc(31 * var(--px)); font-weight: 600; color: #e0201c; flex-direction: row-reverse; gap: calc(7 * var(--px)); }
+.tcg--base .tcg__hp small { font-size: 1em; }
+.tcg--base .tcg__shiny { top: calc(100 * var(--px)); right: calc(66 * var(--px)); }
+.tcg--base .tcg__body, .tcg--neo .tcg__body { padding-top: calc(3 * var(--px)); }
+.tcg--base .tcg__moves, .tcg--neo .tcg__moves { border-bottom: calc(1.5 * var(--px)) solid #1a1612; }
+.tcg--base .tcg__note, .tcg--neo .tcg__note { padding: calc(8 * var(--px)) 0 calc(8 * var(--px)); font-weight: 600; }
+.tcg--base .tcg__foot, .tcg--neo .tcg__foot { left: calc(66 * var(--px)); right: calc(68 * var(--px)); top: calc(739 * var(--px)); height: calc(41 * var(--px)); display: grid; align-content: center; }
+.tcg--base .tcg__stats, .tcg--neo .tcg__stats { row-gap: 0; }
+.tcg--base .tcg__stats b, .tcg--neo .tcg__stats b { font-size: calc(11 * var(--px)); }
+.tcg--base .tcg__stats em, .tcg--neo .tcg__stats em { font-size: calc(15 * var(--px)); }
+.tcg--base .tcg__stats i, .tcg--neo .tcg__stats i { font-size: calc(12.5 * var(--px)); }
+
+/* Neo */
+.tcg--neo .tcg__name { left: calc(50 * var(--px)); bottom: calc(743 * var(--px)); font-size: calc(33 * var(--px)); }
+.tcg--neo.tcg--evolved .tcg__name { left: calc(146 * var(--px)); }
+.tcg--neo .tcg__hp { right: calc(96 * var(--px)); bottom: calc(746 * var(--px)); font-size: calc(27 * var(--px)); font-weight: 600; flex-direction: row-reverse; gap: calc(6 * var(--px)); }
+.tcg--neo .tcg__hp small { font-size: 1em; }
+.tcg--neo .tcg__shiny { top: calc(108 * var(--px)); right: calc(66 * var(--px)); }
+
+/* EX series */
+.tcg--ex .tcg__name { left: calc(34 * var(--px)); bottom: calc(764 * var(--px)); font-size: calc(33 * var(--px)); }
+.tcg--ex .tcg__hp { right: calc(75 * var(--px)); bottom: calc(764 * var(--px)); font-size: calc(29 * var(--px)); font-weight: 600; flex-direction: row-reverse; gap: calc(6 * var(--px)); }
+.tcg--ex .tcg__hp small { font-size: 1em; }
+.tcg--ex .tcg__shiny { top: calc(84 * var(--px)); right: calc(48 * var(--px)); }
+.tcg--ex .tcg__body { left: calc(32 * var(--px)); right: calc(48 * var(--px)); padding-top: calc(2 * var(--px)); }
+.tcg--ex .tcg__moves li { gap: calc(30 * var(--px)); }
+.tcg--ex .tcg__stats, .tcg--ex .tcg__note { margin-left: calc(63 * var(--px)); }
+
+/* Diamond & Pearl, Platinum */
+.tcg--dp .tcg__name, .tcg--pl .tcg__name { left: calc(43 * var(--px)); bottom: calc(768 * var(--px)); font-size: calc(33 * var(--px)); }
+.tcg--dp .tcg__hp, .tcg--pl .tcg__hp { right: calc(77 * var(--px)); bottom: calc(767 * var(--px)); font-size: calc(35 * var(--px)); font-weight: 600; }
+.tcg--dp .tcg__hp small, .tcg--pl .tcg__hp small { font-size: calc(16 * var(--px)); }
+.tcg--dp .tcg__shiny, .tcg--pl .tcg__shiny { top: calc(84 * var(--px)); right: calc(48 * var(--px)); }
+.tcg--dp .tcg__body, .tcg--pl .tcg__body { padding-top: calc(4 * var(--px)); }
+
+/* HeartGold & SoulSilver */
+.tcg--hgss .tcg__name { left: calc(36 * var(--px)); bottom: calc(772 * var(--px)); font-size: calc(34 * var(--px)); }
+.tcg--hgss.tcg--evolved .tcg__name { left: calc(97 * var(--px)); }
+.tcg--hgss .tcg__hp { right: calc(80 * var(--px)); bottom: calc(770 * var(--px)); font-size: calc(36 * var(--px)); font-weight: 600; }
+.tcg--hgss .tcg__hp small { font-size: calc(16 * var(--px)); }
+.tcg--hgss .tcg__shiny { top: calc(84 * var(--px)); right: calc(48 * var(--px)); }
+.tcg--hgss .tcg__body { padding-top: calc(5 * var(--px)); }
+
+/* Eggs, and cards that can't be downloaded */
+.tcg--sprite { background: linear-gradient(160deg, #f4f1e6, #c9c4b2); box-shadow: inset 0 0 0 3.6cqw #f5d33f; }
+.tcg--sprite { padding: 7% 8%; display: flex; flex-direction: column; gap: 3%; }
+.tcg__sprite-head { display: flex; justify-content: space-between; font-weight: 700; font-size: 6cqw; }
+.tcg__sprite-art { flex: 0 0 46%; display: grid; place-items: center; border: 0.8cqw solid #b9b3a0; background: radial-gradient(circle at 50% 40%, #fff, #dfe9ec); }
+.tcg__sprite-art img { width: 52%; image-rendering: pixelated; }
+.tcg__sprite-moves { list-style: none; margin: 0; padding: 0; font-size: 5cqw; display: grid; gap: 2cqw; }
+.tcg__sprite-moves li { display: flex; justify-content: space-between; }
+.tcg--sprite[data-state='loading'] { animation: tcg-wait 1.1s ease-in-out infinite alternate; }
+@keyframes tcg-wait { from { opacity: 0.55; } to { opacity: 0.9; } }
+.is-white-body .tcg__moves { border-color: #e9e6e0; }

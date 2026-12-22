@@ -95,8 +95,11 @@ function buildBlocks(pokemon: Pokemon): Uint8Array {
   writeU8(view, 0x1A, pokemon.contestTough);
   writeU8(view, 0x1B, pokemon.contestSheen);
 
+  writeU32(view, 0x1C, pokemon.ribbons?.[0] ?? 0);
+
   // Block B (offset 32-63): Attacks
   const bBase = 0x20;
+  writeU32(view, bBase + 0x14, pokemon.ribbons?.[1] ?? 0);
   writeU16(view, bBase + 0x00, pokemon.move1);
   writeU16(view, bBase + 0x02, pokemon.move2);
   writeU16(view, bBase + 0x04, pokemon.move3);
@@ -135,6 +138,7 @@ function buildBlocks(pokemon: Pokemon): Uint8Array {
   const nicknameBytes = encodeNickname(pokemon.nickname);
   blocks.set(nicknameBytes, cBase + 0x00);
   writeU8(view, cBase + 0x17, pokemon.originGame);
+  writeU32(view, cBase + 0x18, pokemon.ribbons?.[2] ?? 0);
 
   // Block D (offset 96-127): Origins
   const dBase = 0x60;

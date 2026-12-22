@@ -1,12 +1,6 @@
-/**
- * Save persistence. `persistSave` is the single write path for both imports and
- * in-app edits (transfer, box sort, backup restore): one transaction replaces the
- * save record, its Pokémon rows, the registry additions, and its diff snapshot.
- */
+/** Save persistence. `commit` is the one write path for imports, moves, sorts and restores. */
 
-import { getDB, type SaveRecord, type PokemonRecord } from './schema';
-import type { ParsedSave } from '../core/parser/save-file';
-import { getPokemonIdentity } from '../core/diff/pokemon-identity';
+import { getDB, type BackupRecord, type HomePokemonRecord, type SaveRecord, type PokemonRecord } from './schema';
 
 export async function getSave(id: string): Promise<SaveRecord | undefined> {
   const db = await getDB();
@@ -42,71 +36,74 @@ async function deleteAllByIndex(
   }
 }
 
-/** Stored Pokémon rows for a parsed Gen 4 save. */
-export function gen4PokemonRecords(parsed: ParsedSave, saveId: string, game: string | undefined): PokemonRecord[] {
-  return parsed.allPokemon.map(loc => {
-    const p = loc.pokemon;
-    return {
-      id: crypto.randomUUID(),
-      saveId,
-      identityKey: getPokemonIdentity(p).key,
-      species: p.species,
-      nickname: p.nickname,
-      level: p.battleStats?.level ?? p.metLevel,
-      pid: p.pid,
-      otId: p.otId,
-      otSid: p.otSid,
-      otName: p.otName,
-      isShiny: p.isShiny,
-      isEgg: p.isEgg,
-      location: loc.location,
-      containerIndex: loc.containerIndex,
-      slotIndex: loc.slotIndex,
-      nature: p.nature,
-      ability: p.ability,
-      heldItem: p.heldItem,
-      form: p.form ?? 0,
-      gender: p.gender,
-      moves: [p.move1, p.move2, p.move3, p.move4],
-      ivs: { hp: p.ivHp, atk: p.ivAtk, def: p.ivDef, spe: p.ivSpe, spa: p.ivSpa, spd: p.ivSpd },
-      evs: { hp: p.evHp, atk: p.evAtk, def: p.evDef, spe: p.evSpe, spa: p.evSpa, spd: p.evSpd },
-      originGame: p.originGame,
-      game,
-      generation: 4,
-    };
-  });
+export interface SaveChange {
+  save: SaveRecord;
+  mons: PokemonRecord[];
+  /** What the save looked like when the edit began; the commit fails if it has changed since. */
+  basedOn?: SaveRecord;
+}
+
+export interface Commit {
+  saves?: SaveChange[];
+  homeAdd?: HomePokemonRecord[];
+  homeRemove?: string[];
+  backups?: BackupRecord[];
 }
 
 /**
- * Write a save and everything derived from it in one transaction:
- *   - the save record (raw bytes included)
- *   - its Pokémon rows (old rows for this save are removed first)
- *   - registry entries for species seen for the first time
- *   - the diff snapshot (one per save; older snapshots are dropped)
+ * Write saves, everything derived from them, and any HOME change in a single
+ * transaction. Either all of it lands or none does, so a move can never leave a
+ * Pokémon in two places or in neither.
  */
-export async function persistSave(save: SaveRecord, records: PokemonRecord[]): Promise<void> {
+export async function commit({ saves = [], homeAdd = [], homeRemove = [], backups = [] }: Commit): Promise<void> {
   const db = await getDB();
-  const tx = db.transaction(['saves', 'pokemon', 'registry', 'snapshots'], 'readwrite');
-  const pokemon = tx.objectStore('pokemon');
-  const registry = tx.objectStore('registry');
-  const snapshots = tx.objectStore('snapshots');
-  const now = Date.now();
+  const tx = db.transaction(['saves', 'pokemon', 'registry', 'snapshots', 'home', 'backups'], 'readwrite');
+  const done = tx.done;
+  // The abort below rejects `done` too; it is awaited at the end when all is well.
+  done.catch(() => undefined);
+  try {
+    const store = tx.objectStore('saves');
+    const pokemon = tx.objectStore('pokemon');
+    const registry = tx.objectStore('registry');
+    const snapshots = tx.objectStore('snapshots');
+    const home = tx.objectStore('home');
+    const now = Date.now();
 
-  await Promise.all([
-    deleteAllByIndex(pokemon.index('by-save'), save.id),
-    deleteAllByIndex(snapshots.index('by-save'), save.id),
-  ]);
+    for (const id of homeRemove) {
+      if (!(await home.getKey(id))) throw new Error('That Pokémon is no longer in HOME.');
+      await home.delete(id);
+    }
+    for (const mon of homeAdd) await home.put(mon);
+    for (const backup of backups) await tx.objectStore('backups').put(backup);
 
-  const species = [...new Set(records.map(r => r.species))];
-  const existing = await Promise.all(species.map(sp => registry.getKey(sp)));
+    for (const { save, mons, basedOn } of saves) {
+      if (basedOn) {
+        const current = await store.get(save.id);
+        if (!current || current.importDate !== basedOn.importDate) {
+          throw new Error('This save was updated while you were moving Pokémon. Try again.');
+        }
+      }
+      await store.put(save);
+      await deleteAllByIndex(pokemon.index('by-save'), save.id);
+      await deleteAllByIndex(snapshots.index('by-save'), save.id);
+      for (const mon of mons) await pokemon.put(mon);
+      for (const species of save.caught ?? []) {
+        if (!(await registry.getKey(species))) await registry.put({ species, caught: true, firstCaughtDate: now });
+      }
+      await snapshots.put({ id: save.id, saveId: save.id, timestamp: now, pokemonData: mons });
+    }
+  } catch (err) {
+    try { tx.abort(); } catch { /* already aborted */ }
+    throw err;
+  }
+  await done;
+}
 
-  await Promise.all([
-    tx.objectStore('saves').put(save),
-    ...records.map(r => pokemon.put(r)),
-    ...species
-      .filter((_, i) => existing[i] === undefined)
-      .map(sp => registry.put({ species: sp, caught: true, firstCaughtDate: now })),
-    snapshots.put({ id: save.id, saveId: save.id, timestamp: now, pokemonData: records }),
-    tx.done,
-  ]);
+/** The emulator has the edited file now, so importing from it is safe again. */
+export async function markExported(id: string): Promise<void> {
+  const db = await getDB();
+  const tx = db.transaction('saves', 'readwrite');
+  const save = await tx.store.get(id);
+  if (save) await tx.store.put({ ...save, editedAt: undefined });
+  await tx.done;
 }

@@ -1,16 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync, existsSync } from 'fs';
 import { parseSaveFile, saveSummary } from '../core/parser/save-file';
 import { SPECIES } from '../core/constants/species';
+import { realSave } from './real-saves';
 
-const SAVE_PATH = '/Users/dankimball/Projects/personal/pokedex/game_saves/Pokemon HeartGold Version.dsv';
-const HAS_SAVE = existsSync(SAVE_PATH);
+const file = realSave(/heart ?gold/i);
+const save = file ? parseSaveFile(file) : undefined;
 
-// Read lazily: describe.skipIf only skips the it() blocks, not the callback
-// body, so the file read must be guarded to avoid throwing when it's absent.
-const save = HAS_SAVE ? parseSaveFile(readFileSync(SAVE_PATH).buffer) : undefined;
-
-describe.skipIf(!HAS_SAVE)('Real HGSS save file', () => {
+describe.skipIf(!file)('Real HGSS save file', () => {
   it('detects HGSS version', () => {
     expect(save!.version).toBe('HGSS');
   });
@@ -28,15 +24,8 @@ describe.skipIf(!HAS_SAVE)('Real HGSS save file', () => {
     expect(partyPokemon.length).toBeGreaterThan(0);
   });
 
-  it('party contains known Pokemon', () => {
-    const names = save!.party.pokemon
-      .filter(p => p !== null)
-      .map(p => SPECIES[p!.species]);
-    console.log('Party:', names.join(', '));
-
-    // Party changes over time — assert a stable long-term mon when present.
-    expect(names.length).toBeGreaterThan(0);
-    expect(names).toContain('Typhlosion');
+  it('knows every species in the party', () => {
+    for (const p of save!.party.pokemon) if (p) expect(SPECIES[p.species]).toBeTruthy();
   });
 
   it('reads all 16 gym badges', () => {

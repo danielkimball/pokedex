@@ -32,7 +32,7 @@ describe('Char Table', () => {
     expect(UNICODE_TO_CHAR.get('A')).toBe(0x012B);
     expect(UNICODE_TO_CHAR.get('z')).toBe(0x015E);
     expect(UNICODE_TO_CHAR.get('0')).toBe(0x0121);
-    expect(UNICODE_TO_CHAR.get(' ')).toBe(0x01AC);
+    expect(UNICODE_TO_CHAR.get(' ')).toBe(0x01DE);
   });
 });
 

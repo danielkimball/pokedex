@@ -1,7 +1,7 @@
 /**
- * Pokemon Home storage — dumping ground for Pokemon transferred from any save.
- * Generation-agnostic; supports transfer to/from any supported game.
- * Can be exported/imported as a single file (.phome) for backup or use on another device.
+ * HOME: Pokémon stored in the app instead of in a game. Moves in and out go
+ * through state/actions/transfer.ts. The whole of HOME can be saved to, and
+ * restored from, a single .phome file.
  */
 
 import { getDB, type HomePokemonRecord } from './schema';
@@ -14,21 +14,6 @@ import {
 
 function generateId(): string {
   return crypto.randomUUID();
-}
-
-export async function addToHome(record: HomePokemonRecord): Promise<void> {
-  const db = await getDB();
-  await db.put('home', record);
-}
-
-export async function removeFromHome(id: string): Promise<void> {
-  const db = await getDB();
-  await db.delete('home', id);
-}
-
-export async function getHomePokemon(id: string): Promise<HomePokemonRecord | undefined> {
-  const db = await getDB();
-  return db.get('home', id);
 }
 
 export async function getAllHomePokemon(): Promise<HomePokemonRecord[]> {
@@ -95,19 +80,32 @@ function normalizeHomeRecord(r: unknown): HomePokemonRecord | null {
     sourceSaveId: typeof o.sourceSaveId === 'string' ? o.sourceSaveId : '',
     sourceGameVersion: typeof o.sourceGameVersion === 'string' ? o.sourceGameVersion : 'Unknown',
     depositedAt: typeof o.depositedAt === 'number' ? o.depositedAt : Date.now(),
+    raw: typeof o.raw === 'string' ? o.raw : undefined,
   };
 }
 
-/**
- * Import a Home storage file (e.g. from Google Drive or backup).
- * Replaces current Home contents with the file's contents.
- * @returns Number of Pokemon imported
- */
+/** The same Pokémon has the same key in HOME and in any copy of it. IVs tell Gen 1 and 2 ones apart. */
+const sameMon = (r: HomePokemonRecord) => `${r.identityKey} ${JSON.stringify(Object.entries(r.ivs).sort())}`;
+
+/** Records of `incoming` that `here` doesn't have. Counts, so real clones survive. */
+export function notYetHere(here: HomePokemonRecord[], incoming: HomePokemonRecord[]): HomePokemonRecord[] {
+  const have = new Map<string, number>();
+  for (const r of here) have.set(sameMon(r), (have.get(sameMon(r)) ?? 0) + 1);
+  return incoming.filter(r => {
+    const left = have.get(sameMon(r)) ?? 0;
+    if (left) have.set(sameMon(r), left - 1);
+    return !left;
+  });
+}
+
+/** Adds what a HOME copy has and HOME doesn't. Never removes anything. Returns how many were added. */
 export async function importHomeFromFile(buffer: ArrayBuffer): Promise<number> {
   const { pokemon: raw } = parseHomeFile(buffer);
+  const records = raw.map(normalizeHomeRecord).filter((r): r is HomePokemonRecord => r !== null);
   const db = await getDB();
   const tx = db.transaction('home', 'readwrite');
-  const records = raw.map(normalizeHomeRecord).filter((r): r is HomePokemonRecord => r !== null);
-  await Promise.all([tx.store.clear(), ...records.map(r => tx.store.put(r)), tx.done]);
-  return records.length;
+  const fresh = notYetHere(await tx.store.getAll(), records);
+  for (const record of fresh) await tx.store.put(record);
+  await tx.done;
+  return fresh.length;
 }

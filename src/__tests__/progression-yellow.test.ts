@@ -1,6 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import {
   YELLOW_PROGRESSION,
   YELLOW_BADGES,
@@ -13,8 +11,9 @@ import {
   inferToolsFromBadges,
 } from '../core/constants/progression-yellow';
 import { isGen1Save, parseGen1, readGen1Badges, readGen1KeyTools } from '../core/parser/gen1-parser';
+import { realSave } from './real-saves';
 
-const yellowPath = resolve(__dirname, '../../tmp/fixtures/yellow.sav');
+const yellow = realSave(/yellow/i);
 
 function firstArea(species: number): string | undefined {
   for (const area of YELLOW_PROGRESSION) {
@@ -127,18 +126,18 @@ describe('Yellow progression data', () => {
   });
 });
 
-describe.skipIf(!existsSync(yellowPath))('Gen 1 badge + bag parsing', () => {
-  it('reads badges from yellow.sav fixture', () => {
-    const buf = readFileSync(yellowPath);
-    const data = new Uint8Array(buf);
+describe.skipIf(!yellow)('Gen 1 badge + bag parsing', () => {
+  it('reads the badges of a real save', () => {
+    const data = new Uint8Array(yellow!);
     expect(isGen1Save(data)).toBe(true);
 
     const badges = readGen1Badges(data);
-    expect(badges).toBe(3);
-    expect(countBadges(badges)).toBe(2);
+    // Badges are won in order here, so the flags are 1, 11, 111...
+    expect(badges & (badges + 1)).toBe(0);
+    expect(countBadges(badges)).toBeGreaterThan(0);
 
-    const save = parseGen1(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), 'Yellow');
-    expect(save.trainer.badges).toBe(3);
+    const save = parseGen1(yellow!, 'Yellow');
+    expect(save.trainer.badges).toBe(badges);
 
     // Bag reader should not throw
     const tools = readGen1KeyTools(data);

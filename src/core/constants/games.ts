@@ -150,23 +150,14 @@ export function gameLabel(rec: { game?: string | null; gameVersion?: string | nu
  * recovered from save bytes alone (Red/Blue/Yellow, Gold/Silver).
  */
 export function inferGameFromFilename(filename: string): Game | null {
-  const n = filename.toLowerCase();
-  // Order matters: check two-word names before substrings they contain.
-  if (n.includes('leafgreen') || n.includes('leaf green')) return 'LeafGreen';
-  if (n.includes('firered') || n.includes('fire red')) return 'FireRed';
-  if (n.includes('heartgold') || n.includes('heart gold')) return 'HeartGold';
-  if (n.includes('soulsilver') || n.includes('soul silver')) return 'SoulSilver';
-  if (n.includes('yellow')) return 'Yellow';
-  if (n.includes('crystal')) return 'Crystal';
-  if (n.includes('emerald')) return 'Emerald';
-  if (n.includes('platinum')) return 'Platinum';
-  if (n.includes('sapphire')) return 'Sapphire';
-  if (n.includes('ruby')) return 'Ruby';
-  if (n.includes('diamond')) return 'Diamond';
-  if (n.includes('pearl')) return 'Pearl';
-  if (n.includes('silver')) return 'Silver';
-  if (n.includes('gold')) return 'Gold';
-  if (n.includes('blue') || n.includes('green')) return 'Blue';
-  if (n.includes('red')) return 'Red';
-  return null;
+  // "Poke_mon - Leaf Green Version.sav" and "LEAFGREEN.sav" are the same thing.
+  const n = filename.toLowerCase().replace(/[^a-z]/g, '');
+  // Longest first, so "leafgreen" is not read as "green" or "firered" as "red".
+  const names: [string, Game][] = [
+    ['leafgreen', 'LeafGreen'], ['firered', 'FireRed'], ['heartgold', 'HeartGold'], ['soulsilver', 'SoulSilver'],
+    ['yellow', 'Yellow'], ['crystal', 'Crystal'], ['emerald', 'Emerald'], ['platinum', 'Platinum'],
+    ['sapphire', 'Sapphire'], ['ruby', 'Ruby'], ['diamond', 'Diamond'], ['pearl', 'Pearl'],
+    ['silver', 'Silver'], ['gold', 'Gold'], ['blue', 'Blue'], ['green', 'Blue'], ['red', 'Red'],
+  ];
+  return names.find(([name]) => n.includes(name))?.[1] ?? null;
 }

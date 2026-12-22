@@ -32,3 +32,6 @@ HGSS_Card_Templates/
 Gen1CardTemplates/
 pokemon_card_examples/
 energyImages/
+*.sav
+*.dsv
+*.phome

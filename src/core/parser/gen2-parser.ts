@@ -12,13 +12,12 @@
  */
 
 import { decodeGBText } from '../text/gb-text';
-import { GENDER_RATE } from '../constants/species-bio';
+import { genderRate } from '../dex/species-facts';
 import type { Game } from '../constants/games';
 import {
   type UniversalMon,
   type UniversalSave,
   type UniversalStats,
-  zeroStats,
   syntheticPid,
   isGBShiny,
   gbGender,
@@ -101,6 +100,12 @@ function decodeDVs(data: Uint8Array, off: number): UniversalStats {
   return { hp, atk, def, spe, spa: spc, spd: spc };
 }
 
+/** Stat experience: five big-endian words (HP, Attack, Defense, Speed, Special), 0-65535 each. */
+function readStatExp(data: Uint8Array, off: number): UniversalStats {
+  const [hp, atk, def, spe, spc] = [0, 2, 4, 6, 8].map(i => readU16BE(data, off + i));
+  return { hp, atk, def, spe, spa: spc, spd: spc };
+}
+
 function buildMon(
   data: Uint8Array,
   monOff: number,
@@ -132,13 +137,13 @@ function buildMon(
     otSid: 0,
     isShiny: isGBShiny(ivs),
     isEgg,
-    gender: gbGender(ivs.atk, GENDER_RATE[species] ?? -1),
+    gender: gbGender(ivs.atk, genderRate(species)),
     nature: 0,
     ability: 0,
     heldItem: data[monOff + 0x01],
     moves,
     ivs,
-    evs: zeroStats(),
+    evs: readStatExp(data, monOff + 0x0b),
     pid: syntheticPid([species, otId, monOff, ivs.atk * 16 + ivs.def]),
     location,
     containerIndex,

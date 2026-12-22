@@ -1,5 +1,5 @@
 /**
- * Generation 3 (Ruby / Sapphire / Emerald / FireRed / LeafGreen) save parser — read-only.
+ * Generation 3 (Ruby / Sapphire / Emerald / FireRed / LeafGreen) save parser.
  *
  * 128 KB flash. Two save slots (A @ 0x0000, B @ 0xE000); the one with the higher
  * save index is current. Each slot is 14 sections of 0x1000 bytes in rotating
@@ -11,7 +11,7 @@
  */
 
 import { GEN3_INDEX_TO_DEX } from '../constants/species-gen3';
-import { GENDER_RATE, GROWTH_RATE } from '../constants/species-bio';
+import { genderRate, growthRate, levelFromExp } from '../dex/species-facts';
 import { decodeGBAText } from '../text/gba-text';
 import { readU16, readU32, toDataView } from '../../utils/binary';
 import type { Game } from '../constants/games';
@@ -31,8 +31,8 @@ const SIGNATURE = 0x08012025;
 
 const BOX_COUNT = 14;
 const MONS_PER_BOX = 30;
-const BOX_MON_SIZE = 80;
-const PARTY_MON_SIZE = 100;
+export const BOX_MON_SIZE = 80;
+export const PARTY_MON_SIZE = 100;
 
 // Substructure ordering by PID % 24 (G=Growth, A=Attacks, E=EVs, M=Misc).
 const SUBSTRUCT_ORDER = [
@@ -69,7 +69,7 @@ export function isGen3Save(data: Uint8Array): boolean {
 }
 
 /** Choose the active slot (highest valid save index). */
-function activeSlot(data: Uint8Array): Slot | null {
+export function activeSlot(data: Uint8Array): Slot | null {
   const a = readSlot(data, 0);
   const b = readSlot(data, SLOT_SIZE);
   if (!a) return b;
@@ -84,6 +84,12 @@ function familyFromGameCode(code: number): { family: string; fallback: Game } {
   return { family: 'E', fallback: 'Emerald' };
 }
 
+const UNOWN = 201;
+/** Gen 3 Unown letters come from the PID (0-25 A-Z, 26 !, 27 ?). */
+function unownLetter(pid: number): number {
+  return (((pid >>> 24) & 3) << 6 | ((pid >>> 16) & 3) << 4 | ((pid >>> 8) & 3) << 2 | (pid & 3)) % 28;
+}
+
 function gen3Gender(pid: number, genderRate: number): number {
   if (genderRate < 0) return 2;
   if (genderRate === 0) return 0;
@@ -91,31 +97,49 @@ function gen3Gender(pid: number, genderRate: number): number {
   return (pid & 0xff) < genderRate * 32 ? 1 : 0;
 }
 
-/** Minimum experience to be at `level` for a growth-rate group (1-6). */
-function expAtLevel(level: number, growth: number): number {
-  const n = level;
-  switch (growth) {
-    case 1: return Math.floor((5 * n ** 3) / 4); // slow
-    case 3: return Math.floor((4 * n ** 3) / 5); // fast
-    case 4: return Math.floor((6 / 5) * n ** 3 - 15 * n ** 2 + 100 * n - 140); // medium-slow
-    case 5: // erratic
-      if (n <= 50) return Math.floor((n ** 3 * (100 - n)) / 50);
-      if (n <= 68) return Math.floor((n ** 3 * (150 - n)) / 100);
-      if (n <= 98) return Math.floor((n ** 3 * (1274 + (n % 3) ** 2 - 9 * (n % 3) - 20 * Math.floor(n / 3))) / 1000);
-      return Math.floor((n ** 3 * (160 - n)) / 100);
-    case 6: // fluctuating
-      if (n <= 15) return Math.floor(n ** 3 * ((Math.floor((n + 1) / 3) + 24) / 50));
-      if (n <= 35) return Math.floor(n ** 3 * ((n + 14) / 50));
-      return Math.floor(n ** 3 * ((Math.floor(n / 2) + 32) / 50));
-    default: return n ** 3; // medium-fast
-  }
+/** Family code (RS, E, FRLG) of the save whose trainer section starts at `section0`. */
+export function gen3Family(data: Uint8Array, section0: number): string {
+  return familyFromGameCode(readU32(toDataView(data), section0 + 0x00ac)).family;
 }
 
-export function expToLevel(exp: number, growth: number): number {
-  for (let lvl = 100; lvl >= 1; lvl--) {
-    if (exp >= expAtLevel(lvl, growth)) return lvl;
-  }
-  return 1;
+/** Parse one stored (80-byte) Pokémon, or null for an empty slot. */
+export function readPk3(stored: Uint8Array): UniversalMon | null {
+  return buildMon(stored, null, 'box', 0, 0);
+}
+
+/** Decrypt the 48-byte data region (key = OTID ^ PID) and locate its four substructures. */
+function decryptSubstructures(raw: Uint8Array) {
+  const view = toDataView(raw);
+  const pid = readU32(view, 0x00);
+  const key = (readU32(view, 0x04) ^ pid) >>> 0;
+  const dec = new Uint8Array(48);
+  const decView = toDataView(dec);
+  for (let i = 0; i < 12; i++) decView.setUint32(i * 4, (readU32(view, 0x20 + i * 4) ^ key) >>> 0, true);
+  const order = SUBSTRUCT_ORDER[pid % 24];
+  const at = (letter: string) => order.indexOf(letter) * 12;
+  return { dec, decView, g: at('G'), a: at('A'), e: at('E'), m: at('M') };
+}
+
+/** Everything a Gen 4 conversion needs beyond the common fields. */
+export function decodePk3(stored: Uint8Array) {
+  const mon = readPk3(stored);
+  if (!mon) throw new Error('That slot is empty.');
+  const { dec, decView, g, e, m } = decryptSubstructures(stored);
+  return {
+    mon,
+    language: stored[0x12],
+    markings: stored[0x1b],
+    experience: readU32(decView, g + 0x04),
+    /** Two bits of PP Ups per move. */
+    ppBonuses: dec[g + 0x08],
+    /** Cool, beauty, cute, smart, tough, sheen. */
+    contest: [...dec.subarray(e + 0x06, e + 0x0c)],
+    pokerus: dec[m + 0x00],
+    /** Bits 0-6 met level, 7-10 game, 11-14 ball, 15 trainer gender. */
+    origins: readU16(decView, m + 0x02),
+    /** Ribbons, with fateful encounter in the top bit. */
+    ribbons: readU32(decView, m + 0x08),
+  };
 }
 
 function buildMon(
@@ -129,22 +153,7 @@ function buildMon(
   const pid = readU32(view, 0x00);
   const otId = readU32(view, 0x04);
   if (pid === 0 && otId === 0) return null; // empty slot
-
-  // Decrypt the 48-byte data region with key = OTID ^ PID, then unshuffle.
-  const key = (otId ^ pid) >>> 0;
-  const dec = new Uint8Array(48);
-  const decView = toDataView(dec);
-  for (let i = 0; i < 12; i++) {
-    const word = (readU32(view, 0x20 + i * 4) ^ key) >>> 0;
-    decView.setUint32(i * 4, word, true);
-  }
-
-  const order = SUBSTRUCT_ORDER[pid % 24];
-  const at = (letter: string) => order.indexOf(letter) * 12;
-  const g = at('G');
-  const a = at('A');
-  const e = at('E');
-  const m = at('M');
+  const { dec, decView, g, a, e, m } = decryptSubstructures(raw);
 
   // Growth
   const speciesIdx = readU16(decView, g + 0x00);
@@ -184,11 +193,11 @@ function buildMon(
   const tid = otId & 0xffff;
   const sid = (otId >>> 16) & 0xffff;
   const isShiny = ((tid ^ sid ^ (pid & 0xffff) ^ (pid >>> 16)) & 0xffff) < 8;
-  const growth = GROWTH_RATE[species] ?? 2;
-  const level = storedLevel ?? expToLevel(experience, growth);
+  const level = storedLevel ?? levelFromExp(experience, growthRate(species));
 
   return {
     species,
+    form: species === UNOWN ? unownLetter(pid) : undefined,
     nickname: decodeGBAText(raw, 0x08, 10),
     level,
     otName: decodeGBAText(raw, 0x14, 7),
@@ -196,7 +205,7 @@ function buildMon(
     otSid: sid,
     isShiny,
     isEgg,
-    gender: gen3Gender(pid, GENDER_RATE[species] ?? -1),
+    gender: gen3Gender(pid, genderRate(species)),
     nature: pid % 25,
     ability: (ivWord >> 31) & 1,
     heldItem,

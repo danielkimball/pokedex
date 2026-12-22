@@ -1,11 +1,6 @@
 /**
- * Single source of truth for energy icons in the app.
- *
- * Maps each of the 17 game types into one of the 7 Base Set TCG energy
- * categories (the way the original 1999 sets folded them), and resolves each
- * to the flat era-correct icon at /cards/gen1/energies/. Used by both the
- * Base Set card renderer and the dex-list TypeBadge so the whole app shares
- * one icon style.
+ * Energy icons for the cards: which TCG energy a game type was printed as, and
+ * the icon for it in /cards/gen1/energies/.
  */
 
 /**
@@ -21,8 +16,8 @@ export const TYPE_TO_TCG_ENERGY: Record<string, string> = {
   Psychic: 'psychic', Ghost: 'psychic',
   Fighting: 'fighting', Rock: 'fighting', Ground: 'fighting',
   Normal: 'colorless', Flying: 'colorless', Dragon: 'colorless',
-  // Video-game Steel + Dark have no Base Set counterpart. Their era-specific
-  // frame routing still falls back to Colorless until those frames are added.
+  // Steel and Dark had no Base Set counterpart. From Neo Genesis on, cards ask
+  // for Metal and Darkness by their TCG names instead.
   Steel: 'colorless', Dark: 'colorless',
   // Accept TCG names directly for code that already speaks TCG.
   Lightning: 'lightning', Colorless: 'colorless',
@@ -36,10 +31,6 @@ export const TYPE_TO_TCG_ENERGY: Record<string, string> = {
  * into Psychic, and that is still how they were printed through the Gen 4
  * D&P / Platinum / HGSS blocks — so an HGSS Ekans is a Psychic card, not a
  * Grass one. Gen 1 and Gen 2 cards keep the original Grass fold.
- *
- * Steel -> Metal and Dark -> Darkness (Neo Genesis, 2000) are NOT applied
- * here because those card frames have not been built yet. Exact printed-card
- * metadata may still request the Metal/Darkness icons directly for weaknesses.
  */
 const ERA_TYPE_OVERRIDES: Record<number, Record<string, string>> = {
   3: { Poison: 'psychic' },
@@ -57,15 +48,7 @@ export function tcgEnergyForGen(type: string, generation: number): string {
 /** Bump when energy icons are replaced so clients fetch the new asset. */
 const ENERGY_CACHE_VER = '4';
 
-function energyAsset(file: string): string {
-  return `/cards/gen1/energies/${file}.webp?v=${ENERGY_CACHE_VER}`;
-}
-
-export function tcgEnergyUrl(type: string): string {
-  return energyAsset(TYPE_TO_TCG_ENERGY[type] ?? 'colorless');
-}
-
-/** Era-correct energy icon — use on cards, where the printing year matters. */
+/** Era-correct energy icon for a game type, or for a TCG energy by name. */
 export function tcgEnergyUrlForGen(type: string, generation: number): string {
-  return energyAsset(tcgEnergyForGen(type, generation));
+  return `/cards/gen1/energies/${tcgEnergyForGen(type, generation)}.webp?v=${ENERGY_CACHE_VER}`;
 }

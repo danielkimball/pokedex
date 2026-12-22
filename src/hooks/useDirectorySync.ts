@@ -10,9 +10,9 @@ import { syncWatchedFolder, type SyncResult } from '../state/actions/sync-source
 export type { SyncResult };
 
 export function useDirectorySync() {
-  const isSupported = useAppStore(s => s.syncSupported);
+  const isSupported = 'showDirectoryPicker' in window;
   const connectedDirectory = useAppStore(s => s.connectedDirectory);
-  const syncing = useAppStore(s => s.syncing);
+  const syncing = useAppStore(s => s.busy);
   const lastSyncTime = useAppStore(s => s.lastSyncTime);
 
   /** Open a directory picker and remember the folder. */
@@ -21,7 +21,7 @@ export function useDirectorySync() {
     try {
       const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
       await saveDirectoryHandle(dirHandle);
-      useAppStore.getState().setConnectedDirectory(dirHandle.name);
+      useAppStore.getState().setSync({ connectedDirectory: dirHandle.name });
       return true;
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return false;
@@ -32,27 +32,25 @@ export function useDirectorySync() {
   /** Re-request permission (needed after reload), then import changed files. */
   const syncNow = useCallback(async (): Promise<SyncResult> => {
     const state = useAppStore.getState();
-    state.setSyncing(true);
-    state.setImportError(null);
+    state.setBusy(true);
     try {
       const result = await syncWatchedFolder(true);
       if (!result) {
-        state.setConnectedDirectory(null);
+        state.setSync({ connectedDirectory: null });
         return { scanned: 0, imported: 0, errors: ['Directory access denied. Please re-link the folder.'] };
       }
-      state.setLastSyncTime(Date.now());
+      state.setSync({ lastSyncTime: Date.now() });
       return result;
     } catch (err) {
       return { scanned: 0, imported: 0, errors: [err instanceof Error ? err.message : 'Sync failed'] };
     } finally {
-      state.setSyncing(false);
+      state.setBusy(false);
     }
   }, []);
 
   const disconnectDirectory = useCallback(async () => {
     await clearDirectoryHandle();
-    useAppStore.getState().setConnectedDirectory(null);
-    useAppStore.getState().setLastSyncTime(null);
+    useAppStore.getState().setSync({ connectedDirectory: null, lastSyncTime: null });
   }, []);
 
   return { isSupported, connectedDirectory, syncing, lastSyncTime, pickDirectory, syncNow, disconnectDirectory };

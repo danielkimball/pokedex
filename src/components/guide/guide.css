@@ -1,0 +1,32 @@
+@import '../hunt/hunt.css';
+@import '../dex/dex.css';
+.guide { padding: 0 12px 22px; }
+.guide .title-bar { margin: 0 -12px; }
+.guide__top { display: grid; gap: 9px; padding: 14px; margin-bottom: 11px; }
+.guide__top b { font-size: 22px; }
+.guide__top .btn { justify-self: start; }
+.guide__stage { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; font-weight: 600; margin-top: 3px; }
+.guide__stage .game-select { max-width: 230px; text-overflow: ellipsis; }
+.guide__check { display: flex; align-items: center; gap: 9px; min-height: 46px; padding: 0 4px; font-size: 15px; }
+.guide__check input { width: 20px; height: 20px; accent-color: var(--red); }
+.guide__plan { margin-top: 11px; }
+.guide__gym { margin: 0 8px 6px; padding: 6px 11px; border-radius: 10px; background: #eef4f5; font-size: 13.5px; font-weight: 600; color: var(--soft); }
+.guide__gym[data-won='true'] { background: #fff0c4; color: #6d4a00; }
+.guide .stop__mons a > span { flex: 1; }
+.badges { display: flex; flex-wrap: wrap; gap: 7px; }
+.badges i { width: 22px; height: 22px; background: #dde6e9; clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%); }
+.badges i[data-won='true'] { background: linear-gradient(140deg, color-mix(in srgb, var(--badge), #fff 45%), var(--badge) 45%, color-mix(in srgb, var(--badge), #000 25%)); }
+
+.plan { margin-bottom: 9px; overflow: hidden; }
+.plan--here { box-shadow: 0 0 0 2px var(--red); }
+.plan__head { display: flex; align-items: center; width: 100%; min-height: 58px; padding: 8px 14px; text-align: left; font-weight: 700; font-size: 16px; line-height: 1.25; }
+.plan__head span { flex: 1; }
+.plan__head small { display: block; font-size: 13.5px; font-weight: 500; color: var(--soft); }
+.plan__head svg { color: var(--soft); transition: transform 0.2s; }
+.plan__head[aria-expanded='true'] svg { transform: rotate(180deg); }
+.plan__path { padding: 0 14px 9px; }
+.plan__row { display: flex; align-items: center; border-top: 1px solid var(--line); padding-right: 12px; }
+.plan__row > button { flex: none; display: grid; place-items: center; width: 46px; min-height: 58px; }
+.plan__row a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 0; line-height: 1.28; }
+.plan__row b { display: block; font-size: 15.5px; }
+.plan__row small { display: block; font-size: 13.5px; color: var(--soft); }

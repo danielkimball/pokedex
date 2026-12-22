@@ -1,15 +1,16 @@
 /**
  * Hand a file to the user: the share sheet where supported (iOS), otherwise a
- * regular browser download.
+ * regular browser download. Resolves false if they closed the share sheet.
  */
-export async function shareOrDownload(data: BlobPart, filename: string, title: string): Promise<void> {
+export async function shareOrDownload(data: BlobPart, filename: string, title: string): Promise<boolean> {
   const file = new File([data], filename, { type: 'application/octet-stream' });
   if (navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file], title });
-      return;
-    } catch {
-      // Cancelled or refused — fall through to a plain download.
+      return true;
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return false;
+      // Refused (for example outside a tap): fall through to a plain download.
     }
   }
   const url = URL.createObjectURL(file);
@@ -19,5 +20,6 @@ export async function shareOrDownload(data: BlobPart, filename: string, title: s
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return true;
 }

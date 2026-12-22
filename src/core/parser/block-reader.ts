@@ -1,151 +1,73 @@
-/**
- * Read and validate save file blocks.
- *
- * Gen 4 save files have two copies of each block (primary + backup).
- * Each copy has a save counter; the higher counter is the active one.
- * Each block has a footer with CRC-16 for integrity verification.
- */
+/** Find the active (newest valid) copy of each Gen 4 save block. */
 
 import { crc16 } from '../crypto/crc16';
+import { readU16, readU32, toDataView } from '../../utils/binary';
+import { GEN4_LAYOUT, PARTITION_SIZE, type Gen4Layout } from './gen4-layout';
 import type { GameVersion } from './save-detector';
 
 export interface BlockInfo {
-  /** Offset of the active block within the save file */
+  /** Offset of the active copy within the save file. */
   offset: number;
-  /** Size of the block data (excluding footer) */
+  /** Bytes of block data, footer excluded. */
   dataSize: number;
-  /** Save counter value */
-  saveCounter: number;
-  /** Whether this is the primary (vs backup) copy */
-  isPrimary: boolean;
-  /** Whether CRC validated */
+  /** Whether its CRC checks out. */
   valid: boolean;
 }
 
-/** Footer size in Gen 4 save blocks (16 bytes) */
-const FOOTER_SIZE = 0x10;
-
-/** Backup block offset */
-const BACKUP_OFFSET = 0x40000;
-
-interface BlockConfig {
-  generalOffset: number;
-  generalSize: number;
-  storageOffset: number;
-  storageSize: number;
+/** True when the block at `offset` carries a matching CRC. An all-blank block never counts. */
+export function isBlockValid(data: Uint8Array, offset: number, size: number, footerSize: number): boolean {
+  if (offset + size > data.length) return false;
+  const view = toDataView(data);
+  // Every footer stores the block's own size 0xC bytes from the end; blank flash does not.
+  if (readU32(view, offset + size - 0xc) !== size) return false;
+  return crc16(data, offset, size - footerSize) === readU16(view, offset + size - 2);
 }
 
-const BLOCK_CONFIGS: Record<GameVersion, BlockConfig> = {
-  DP: {
-    generalOffset: 0x0,
-    generalSize: 0xC100,
-    storageOffset: 0xC100,
-    storageSize: 0x121E4,
-  },
-  Pt: {
-    generalOffset: 0x0,
-    generalSize: 0xCF2C,
-    storageOffset: 0xCF2C,
-    storageSize: 0x121E4,
-  },
-  HGSS: {
-    generalOffset: 0x0,
-    generalSize: 0xF628,
-    storageOffset: 0xF700,
-    storageSize: 0x12310,
-  },
-};
-
-/**
- * Read the active general block from a save file.
- */
-export function readGeneralBlock(data: Uint8Array, version: GameVersion): { data: Uint8Array; info: BlockInfo } {
-  const config = BLOCK_CONFIGS[version];
-  return readActiveBlock(data, config.generalOffset, config.generalSize);
+/** Newer of two save counters; 0xFFFFFFFF means "never written". */
+function isNewer(a: number, b: number): boolean {
+  if (a === 0xffffffff) return b === 0xfffffffe;
+  if (b === 0xffffffff) return a !== 0xfffffffe;
+  return a > b;
 }
 
-/**
- * Read the active storage block from a save file.
- */
-export function readStorageBlock(data: Uint8Array, version: GameVersion): { data: Uint8Array; info: BlockInfo } {
-  const config = BLOCK_CONFIGS[version];
-  return readActiveBlock(data, config.storageOffset, config.storageSize);
-}
+function activeBlock(data: Uint8Array, primary: number, size: number, layout: Gen4Layout): BlockInfo {
+  const backup = primary + PARTITION_SIZE;
+  const dataSize = size - layout.footerSize;
+  const okPrimary = isBlockValid(data, primary, size, layout.footerSize);
+  const okBackup = isBlockValid(data, backup, size, layout.footerSize);
 
-/**
- * Read the active copy of a block (comparing primary vs backup save counters).
- */
-function readActiveBlock(
-  data: Uint8Array,
-  primaryOffset: number,
-  blockSize: number
-): { data: Uint8Array; info: BlockInfo } {
-  const primaryInfo = readBlockInfo(data, primaryOffset, blockSize);
-  const backupInfo = readBlockInfo(data, primaryOffset + BACKUP_OFFSET, blockSize);
-
-  // Use the copy with the higher save counter (or primary if equal)
-  let activeOffset: number;
-  let activeInfo: BlockInfo;
-
-  if (!primaryInfo.valid && backupInfo.valid) {
-    activeOffset = primaryOffset + BACKUP_OFFSET;
-    activeInfo = backupInfo;
-  } else if (primaryInfo.valid && !backupInfo.valid) {
-    activeOffset = primaryOffset;
-    activeInfo = primaryInfo;
-  } else if (backupInfo.saveCounter > primaryInfo.saveCounter) {
-    activeOffset = primaryOffset + BACKUP_OFFSET;
-    activeInfo = backupInfo;
-  } else {
-    activeOffset = primaryOffset;
-    activeInfo = primaryInfo;
+  let offset = primary;
+  if (okBackup && !okPrimary) offset = backup;
+  else if (okBackup && okPrimary) {
+    const view = toDataView(data);
+    // DP/Pt keep two counters (whole save, then this block); HGSS keeps one.
+    for (let at = size - layout.footerSize; at < size - 0xc; at += 4) {
+      const a = readU32(view, primary + at);
+      const b = readU32(view, backup + at);
+      if (a === b) continue;
+      if (isNewer(b, a)) offset = backup;
+      break;
+    }
   }
-
-  const dataSize = blockSize - FOOTER_SIZE;
-  const blockData = data.slice(activeOffset, activeOffset + dataSize);
-
-  return {
-    data: blockData,
-    info: { ...activeInfo, offset: activeOffset },
-  };
+  return { offset, dataSize, valid: okPrimary || okBackup };
 }
 
-/**
- * Read block metadata from the footer.
- */
-function readBlockInfo(data: Uint8Array, offset: number, blockSize: number): BlockInfo {
-  const dataSize = blockSize - FOOTER_SIZE;
-  const footerOffset = offset + dataSize;
-
-  // Read save counter (first 4 bytes of footer)
-  const saveCounter = readU32LE(data, footerOffset);
-
-  // Read stored CRC (at footer + 0x0E, last 2 bytes of the 0x10-byte footer)
-  const storedCrc = readU16LE(data, footerOffset + 0x0E);
-
-  // Compute CRC over data portion
-  const computedCrc = crc16(data, offset, dataSize);
-
-  return {
-    offset,
-    dataSize,
-    saveCounter,
-    isPrimary: offset < BACKUP_OFFSET,
-    valid: computedCrc === storedCrc,
-  };
+export function generalBlockInfo(data: Uint8Array, version: GameVersion): BlockInfo {
+  const layout = GEN4_LAYOUT[version];
+  return activeBlock(data, layout.generalOffset, layout.generalSize, layout);
 }
 
-function readU16LE(data: Uint8Array, offset: number): number {
-  return data[offset] | (data[offset + 1] << 8);
+export function storageBlockInfo(data: Uint8Array, version: GameVersion): BlockInfo {
+  const layout = GEN4_LAYOUT[version];
+  return activeBlock(data, layout.storageOffset, layout.storageSize, layout);
 }
 
-function readU32LE(data: Uint8Array, offset: number): number {
-  return (data[offset] | (data[offset + 1] << 8) | (data[offset + 2] << 16) | (data[offset + 3] << 24)) >>> 0;
+export function readGeneralBlock(data: Uint8Array, version: GameVersion): { data: Uint8Array; info: BlockInfo } {
+  const info = generalBlockInfo(data, version);
+  return { data: data.slice(info.offset, info.offset + info.dataSize), info };
 }
 
-/**
- * Get block configuration for a game version.
- */
-export function getBlockConfig(version: GameVersion): BlockConfig {
-  return BLOCK_CONFIGS[version];
+export function readStorageBlock(data: Uint8Array, version: GameVersion): { data: Uint8Array; info: BlockInfo } {
+  const info = storageBlockInfo(data, version);
+  return { data: data.slice(info.offset, info.offset + info.dataSize), info };
 }

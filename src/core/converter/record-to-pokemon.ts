@@ -1,11 +1,14 @@
 /**
  * Convert a PokemonRecord or HomePokemonRecord into the full Pokemon type
- * required by the save writer. Fills in Gen 4 defaults for fields not stored in records.
+ * required by the save writer. Only for Pokémon stored in HOME by versions of this app that
+ * kept no raw bytes; everything newer moves byte for byte.
  *
  * Legitimacy: We never alter PID, IVs, EVs, OT (ID/SID/name), species, or encryption.
  * Only non-identity fields get defaults (e.g. friendship, PP, met location) within valid ranges.
  */
 
+import { MOVE_INFO } from '../constants/moves-info.generated';
+import { expAtLevel, growthRate } from '../dex/species-facts';
 import type { Pokemon, BattleStats } from '../parser/pokemon-parser';
 
 /** Minimal record shape shared by PokemonRecord and HomePokemonRecord. */
@@ -30,15 +33,8 @@ export interface RecordLike {
   originGame?: number;
 }
 
-/** Gen 4 medium-fast experience at level (capped at 1,640,000). */
-function experienceAtLevel(level: number): number {
-  const exp = level ** 3;
-  return Math.min(Math.floor(exp), 1640000);
-}
-
-/** Default max PP when unknown (most moves have 40 or less). */
 function defaultPp(moveId: number): number {
-  return moveId > 0 ? 40 : 0;
+  return MOVE_INFO[moveId]?.[2] ?? 0;
 }
 
 /**
@@ -74,7 +70,7 @@ export function recordToPokemon(record: RecordLike, options?: { includeBattleSta
     otId: record.otId,
     otIdPublic,
     otSid: record.otSid,
-    experience: experienceAtLevel(level),
+    experience: expAtLevel(level, growthRate(record.species)),
     friendship: 255,
     ability: record.ability,
     markings: 0,

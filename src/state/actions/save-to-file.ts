@@ -5,7 +5,8 @@
  * share/download instead.
  */
 
-import { getSave } from '../../db/save-store';
+import { getSave, markExported } from '../../db/save-store';
+import { refreshStore } from './persist';
 import { getFileRecord } from '../../db/directory-store';
 import { shareOrDownload } from '../../utils/share-file';
 
@@ -16,9 +17,9 @@ export function supportsWriteback(): boolean {
 
 /**
  * @returns 'written' if the linked file was overwritten, 'downloaded' if the bytes
- *          were shared/downloaded instead, 'no-data' if the save no longer exists.
+ *          were shared/downloaded instead, 'cancelled' if the share sheet was closed, 'no-data' if the save no longer exists.
  */
-export async function writeBackToLinkedFile(saveId: string): Promise<'written' | 'downloaded' | 'no-data'> {
+export async function writeBackToLinkedFile(saveId: string): Promise<'written' | 'downloaded' | 'cancelled' | 'no-data'> {
   const save = await getSave(saveId);
   if (!save) return 'no-data';
 
@@ -33,11 +34,15 @@ export async function writeBackToLinkedFile(saveId: string): Promise<'written' |
         const writable = await linked.handle.createWritable();
         await writable.write(save.rawData);
         await writable.close();
+        await markExported(saveId);
+        await refreshStore();
         return 'written';
       }
     }
   }
 
-  await shareOrDownload(save.rawData, save.filename || 'pokemon.sav', 'Save File');
+  if (!(await shareOrDownload(save.rawData, save.filename || 'pokemon.sav', 'Save File'))) return 'cancelled';
+  await markExported(saveId);
+  await refreshStore();
   return 'downloaded';
 }

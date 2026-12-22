@@ -30,7 +30,14 @@ export interface SaveRecord {
   importDate: number; // timestamp
   totalPokemon: number;
   uniqueSpecies: number;
-  rawData: ArrayBuffer; // original .sav file
+  rawData: ArrayBuffer; // the save file, including edits made here
+  /** Species the game's own Pokédex marks caught, plus anything in the save now. */
+  caught?: number[];
+  seen?: number[];
+  /** Which version of `indexSave` built this record and its rows. */
+  indexVersion?: number;
+  /** When this save was last changed here and not yet put back into the emulator. */
+  editedAt?: number;
 }
 
 export interface PokemonRecord {
@@ -125,6 +132,8 @@ export interface HomePokemonRecord {
   sourceGameVersion: string;
   /** When deposited */
   depositedAt: number;
+  /** The Pokémon exactly as its game stored it (base64). Missing on deposits from older app versions. */
+  raw?: string;
 }
 
 export interface BackupRecord {

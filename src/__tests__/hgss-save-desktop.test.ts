@@ -1,27 +1,18 @@
 /**
- * Regression tests against the real HeartGold .dsv in ~/pokedex/game_saves.
- * Skips if the file is missing (CI).
+ * Regression tests against a real HeartGold save. Skips when there is none.
  */
 import { describe, it, expect } from 'vitest';
-import { readFileSync, existsSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { parseSaveFile } from '../core/parser/save-file';
 import { parseTrainerInfo, readGen4BadgesFromSave } from '../core/parser/trainer-reader';
 import { readGeneralBlock } from '../core/parser/block-reader';
 import { countJohtoBadges, countKantoBadges } from '../core/constants/progression-heartgold';
+import { realSave } from './real-saves';
 
-const DESKTOP_SAV = resolve(
-  process.env.HOME || '',
-  'Projects/personal/pokedex/game_saves/Pokemon HeartGold Version.dsv',
-);
+const file = realSave(/heart ?gold/i);
+// describe.skipIf still runs the callback body.
+const ab = file ?? new ArrayBuffer(0);
 
-const hasSave = existsSync(DESKTOP_SAV);
-
-// describe.skipIf still runs the callback body, so only read the file when present.
-const buf = hasSave ? readFileSync(DESKTOP_SAV) : Buffer.alloc(0);
-const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-
-describe.skipIf(!hasSave)('HeartGold desktop save', () => {
+describe.skipIf(!file)('HeartGold desktop save', () => {
 
   it('reads all 16 badges (Johto + Kanto)', () => {
     const badges = readGen4BadgesFromSave(ab, 'HGSS');

@@ -20,7 +20,7 @@ import {
 import { gbGender, isGBShiny, syntheticPid } from '../core/parser/universal';
 import { decodeGBText } from '../core/text/gb-text';
 import { decodeGBAText } from '../core/text/gba-text';
-import { expToLevel } from '../core/parser/gen3-parser';
+import { levelFromExp as expToLevel } from '../core/dex/species-facts';
 
 describe('Gen 1 species index remap', () => {
   it('maps internal indices to National Dex', () => {

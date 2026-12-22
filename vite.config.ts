@@ -3,6 +3,18 @@ import react from '@vitejs/plugin-react'
 import basicSsl from '@vitejs/plugin-basic-ssl'
 import { VitePWA } from 'vite-plugin-pwa'
 
+/** Asked for with CORS, so the same copy works in an <img> and when painted onto a card. */
+const pictures = (cacheName: string, urlPattern: RegExp, maxEntries: number) => ({
+  urlPattern,
+  handler: 'CacheFirst' as const,
+  options: {
+    cacheName,
+    fetchOptions: { mode: 'cors' as const, credentials: 'omit' as const },
+    cacheableResponse: { statuses: [200] },
+    expiration: { maxEntries, maxAgeSeconds: 60 * 60 * 24 * 365, purgeOnQuotaError: true },
+  },
+})
+
 export default defineConfig({
   server: {
     host: true,
@@ -16,11 +28,11 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['pokeball.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Pokedex - Gen 4 Save Tracker',
+        name: 'Pokedex',
         short_name: 'Pokedex',
-        description: 'Track your Pokemon across Gen 4 emulator saves',
-        theme_color: '#CC0000',
-        background_color: '#0d0d0d',
+        description: 'Your Pokemon from every Gen 1 to 4 save, as a living Pokedex and card binder',
+        theme_color: '#d3122e',
+        background_color: '#d3122e',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
@@ -44,25 +56,14 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Card frames and energy icons are WebP (Gen 1 + Gen 4 frames, ~5 MB
-        // total). The gen1-4 illustrations stay out of the precache (they are
-        // .jpg) and are fetched on demand.
+        importScripts: ['/sw-handover.js'],
+        globIgnores: ['sw-handover.js'],
+        // The app itself, blank card stock and energy icons. Pictures from other
+        // sites are kept as they are first seen.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
         runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/raw\.githubusercontent\.com\/PokeAPI\/sprites\/.*/,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'pokemon-sprites',
-              expiration: {
-                maxEntries: 500,
-                maxAgeSeconds: 60 * 60 * 24 * 365, // 1 year
-              },
-              cacheableResponse: {
-                statuses: [0, 200],
-              },
-            },
-          },
+          pictures('pokemon-sprites', /^https:\/\/raw\.githubusercontent\.com\/PokeAPI\/sprites\/.*/, 3000),
+          pictures('card-scans', /^https:\/\/assets\.tcgdex\.net\/.*/, 1200),
         ],
       },
     }),

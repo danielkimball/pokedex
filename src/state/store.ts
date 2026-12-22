@@ -1,102 +1,95 @@
-/**
- * Global application state using Zustand.
- */
+/** App state. IndexedDB is the source of truth; `hydrate` mirrors it here after every write. */
 
 import { create } from 'zustand';
-import type { SaveRecord, RegistryEntry } from '../db/schema';
+import type { Game } from '../core/constants/games';
 import type { DiffResult } from '../core/diff/diff-types';
+import type { HomePokemonRecord, PokemonRecord, RegistryEntry, SaveRecord } from '../db/schema';
 
-export type DexVersion = 'all' | 'heartgold' | 'soulsilver' | 'diamond' | 'pearl' | 'platinum';
-export type DexSort = 'number' | 'name' | 'level-desc' | 'level-asc' | 'type';
-export type DexShow = 'all' | 'caught' | 'uncaught';
-export type DexView = 'list' | 'card';
+/** A game, or everything ever caught in any of them. */
+export type DexScope = Game | 'all';
+export type DexShow = 'all' | 'missing' | 'caught';
 
-interface AppState {
+interface Collection {
   saves: SaveRecord[];
-
-  // Pokedex registry (species ever seen in any imported save)
-  registryMap: Map<number, RegistryEntry>;
-  caughtCount: number;
-
-  // Import state
-  importing: boolean;
-  importError: string | null;
-  lastDiffResult: DiffResult | null;
-
-  // Dex list UI
-  searchQuery: string;
-  dexSort: DexSort;
-  dexShow: DexShow;
-  dexVersion: DexVersion;
-  dexView: DexView;           // list (rows) vs card (3-col TCG grid)
-  dexGen: number | null;      // National Dex generation slice (1-4), null = all
-  dexSaveId: string | null;   // focus on a single imported save, null = all
-  /** Story-guide id from progression-registry (e.g. "Platinum"); null = National Dex list. */
-  dexProgression: string | null;
-
-  // Directory sync state
-  syncSupported: boolean;
-  connectedDirectory: string | null;
-  syncing: boolean;
-  lastSyncTime: number | null;
-
-  setSaves: (saves: SaveRecord[]) => void;
-  setRegistry: (entries: RegistryEntry[]) => void;
-  setImporting: (importing: boolean) => void;
-  setImportError: (error: string | null) => void;
-  setLastDiffResult: (result: DiffResult | null) => void;
-  setSearchQuery: (query: string) => void;
-  setDexSort: (sort: DexSort) => void;
-  setDexShow: (show: DexShow) => void;
-  setDexVersion: (version: DexVersion) => void;
-  setDexView: (view: DexView) => void;
-  setDexGen: (gen: number | null) => void;
-  setDexSaveId: (id: string | null) => void;
-  setDexProgression: (progression: string | null) => void;
-  setConnectedDirectory: (name: string | null) => void;
-  setSyncing: (syncing: boolean) => void;
-  setLastSyncTime: (time: number | null) => void;
+  mons: PokemonRecord[];
+  home: HomePokemonRecord[];
+  registry: RegistryEntry[];
 }
 
-export const useAppStore = create<AppState>((set) => ({
-  saves: [],
-  registryMap: new Map(),
-  caughtCount: 0,
-  importing: false,
-  importError: null,
-  lastDiffResult: null,
-  searchQuery: '',
-  dexSort: 'number',
-  dexShow: 'all',
-  dexVersion: 'all',
-  dexView: 'list',
-  dexGen: null,
-  dexSaveId: null,
-  dexProgression: null,
-  syncSupported: typeof window !== 'undefined' && 'showDirectoryPicker' in window,
-  connectedDirectory: null,
-  syncing: false,
-  lastSyncTime: null,
+interface AppState extends Collection {
+  /** False until the first read of IndexedDB finishes. */
+  ready: boolean;
+  hydrate: (data: Collection) => void;
 
-  setSaves: (saves) => set({ saves }),
-  setRegistry: (entries) => {
-    const registryMap = new Map(entries.map(e => [e.species, e]));
-    let caughtCount = 0;
-    for (const e of entries) if (e.caught) caughtCount++;
-    set({ registryMap, caughtCount });
+  /** The game the dex, hunt list and home screen are about. */
+  scope: DexScope;
+  setScope: (scope: DexScope) => void;
+
+  dexQuery: string;
+  dexShow: DexShow;
+  dexGrid: boolean;
+  setDex: (change: Partial<Pick<AppState, 'dexQuery' | 'dexShow' | 'dexGrid'>>) => void;
+
+  /** Something is being read or written; the lens pulses. */
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
+  toast: { text: string; bad?: boolean; at: number } | null;
+  say: (text: string, bad?: boolean) => void;
+  clearToast: () => void;
+
+  lastDiff: DiffResult | null;
+  setLastDiff: (diff: DiffResult | null) => void;
+
+  connectedDirectory: string | null;
+  lastSyncTime: number | null;
+  setSync: (change: Partial<Pick<AppState, 'connectedDirectory' | 'lastSyncTime'>>) => void;
+}
+
+const SCOPE_KEY = 'pokedex-game';
+const GRID_KEY = 'pokedex-dex-grid';
+
+export const useAppStore = create<AppState>(set => ({
+  saves: [],
+  mons: [],
+  home: [],
+  registry: [],
+  ready: false,
+  hydrate: data => set(state => ({ ...data, ready: true, scope: savedScope() ?? firstGame(data.saves) ?? state.scope })),
+
+  scope: 'HeartGold',
+  setScope: scope => {
+    localStorage.setItem(SCOPE_KEY, scope);
+    set({ scope });
   },
-  setImporting: (importing) => set({ importing }),
-  setImportError: (importError) => set({ importError }),
-  setLastDiffResult: (lastDiffResult) => set({ lastDiffResult }),
-  setSearchQuery: (searchQuery) => set({ searchQuery }),
-  setDexSort: (dexSort) => set({ dexSort }),
-  setDexShow: (dexShow) => set({ dexShow }),
-  setDexVersion: (dexVersion) => set({ dexVersion }),
-  setDexView: (dexView) => set({ dexView }),
-  setDexGen: (dexGen) => set({ dexGen }),
-  setDexSaveId: (dexSaveId) => set({ dexSaveId }),
-  setDexProgression: (dexProgression) => set({ dexProgression }),
-  setConnectedDirectory: (connectedDirectory) => set({ connectedDirectory }),
-  setSyncing: (syncing) => set({ syncing }),
-  setLastSyncTime: (lastSyncTime) => set({ lastSyncTime }),
+
+  dexQuery: '',
+  dexShow: 'all',
+  dexGrid: localStorage.getItem(GRID_KEY) === '1',
+  setDex: change => {
+    if (change.dexGrid !== undefined) localStorage.setItem(GRID_KEY, change.dexGrid ? '1' : '0');
+    set(change);
+  },
+
+  busy: false,
+  setBusy: busy => set({ busy }),
+  toast: null,
+  say: (text, bad) => set({ toast: { text, bad, at: Date.now() } }),
+  clearToast: () => set({ toast: null }),
+
+  lastDiff: null,
+  setLastDiff: lastDiff => set({ lastDiff }),
+
+  connectedDirectory: null,
+  lastSyncTime: null,
+  setSync: change => set(change),
 }));
+
+function savedScope(): DexScope | null {
+  return localStorage.getItem(SCOPE_KEY) as DexScope | null;
+}
+
+/** Before anything is picked: the newest game there is a save for. */
+function firstGame(saves: SaveRecord[]): Game | null {
+  const newest = [...saves].sort((a, b) => (b.generation ?? 4) - (a.generation ?? 4) || b.totalPokemon - a.totalPokemon)[0];
+  return (newest?.game as Game | undefined) ?? null;
+}

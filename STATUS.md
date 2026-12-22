@@ -3,7 +3,44 @@
 **Purpose:** Hand-off doc for new AI/human sessions. Keep this updated when shipping work.  
 **Repo:** `danielkimball/pokedex` · **Deploy:** Vercel (pushes to `main`)  
 **Local:** `npm run dev` → `https://localhost:5173/` (HTTPS via `@vitejs/plugin-basic-ssl`)  
-**Last updated:** 2026-11-10
+**Last updated:** 2026-12-22
+
+---
+
+## Redesign (2026-12-22) — read this first
+
+Everything older below describes code that this redesign replaced; keep it only as history.
+
+**Screens** (`src/components/<area>/`, mobile only): device frame and keys (`shell`), Home (`home`),
+Dex list + entry (`dex`), card binder + swipe viewer (`cards`), Boxes/HOME/moves (`boxes`),
+Hunt = what's missing and where (`hunt`), story guides (`guide`), items (`items`),
+one page per save + sync (`games`). Shared parts are in `kit`.
+
+**Cards** (`src/core/cards`, `src/components/cards`)
+- The full scan of a real card from the game's own era (TCGdex, loaded by the phone, never in the repo).
+  Header ink, attack area and footer are covered with blank card stock in `public/cards/plates`,
+  then the Pokémon's own data is printed as text. Stage, evolution bubble and art are the card's own.
+- `npm run data:cards -- <cache folder>` rebuilds `src/data/cards.json` and the plates. Positions: `layout.ts`.
+- Left out: sets whose frame doesn't fit (ex1 to ex4, special prints).
+
+**Where to catch** `npm run data:dex` → `src/data/encounters/<game>.json` for all 16 games (PokeAPI data);
+logic in `src/core/dex` (`how-to-get.ts` decides catch / evolve / breed / bring over).
+
+**Saves**
+- Edits go through `core/writer/save-editor.ts` and `core/transfer/move-in-save.ts`; the database change is
+  one transaction (`db/save-store.ts` `commit`). Every move, sort, restore and replaced save makes a backup first.
+- **Moves and sorting are only on for FireRed/LeafGreen and HeartGold/SoulSilver** (`EDITABLE_FAMILIES` in
+  `core/transfer/move-rules.ts`): those were tested on real saves. Add a family only after doing the same.
+  Checked byte by byte and by re-reading; not yet booted in an emulator.
+- Gen 3 → Gen 4 is one-way, as in the games. Gen 1/2 are view-only.
+- Old-version bugs fixed on the way: blank party/box slots written as raw zeros, wrong Gen 4 space and
+  symbol codes in names, move PP written wrong, HOME import wiping HOME.
+
+**Updates on the phone** `public/sw-handover.js` moves a phone still on the pre-redesign app to this one, once.
+Later updates apply the next time the app is in the background (`utils/fresh-app.ts`).
+
+**Ideas not done:** moves for Diamond/Pearl/Platinum, Ruby/Sapphire/Emerald and Gen 1/2 (need a real save each);
+story guides for Red/Blue, Gold/Silver/Crystal and Gen 3 (the old ones were copies or empty, so they were dropped).
 
 ---
 

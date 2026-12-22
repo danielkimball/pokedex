@@ -65,7 +65,7 @@ export async function syncLinkedFile(opts: { interactive: boolean; force?: boole
 
   const file = await record.handle.getFile();
   if (!opts.force && file.lastModified <= record.lastScanTime) return { status: 'unchanged' };
-  const diff = await importSaveBuffer(await file.arrayBuffer(), file.name);
+  const { diff } = await importSaveBuffer(await file.arrayBuffer(), file.name);
   await markScanned('watched-file');
   return { status: 'imported', diff };
 }
